@@ -229,6 +229,26 @@ Days with more than six timed items get the morning summary and no per item
 reminders. iOS also keeps at most 64 pending local notifications per app, so
 the plan is sorted by time and truncated to the soonest 64.
 
+There is deliberately no `expo-notifications` entry in `app.json`, and adding
+one breaks the iOS build. Its config plugin sets the `aps-environment`
+entitlement unconditionally and offers no way to opt out, so the build fails
+against a provisioning profile with no Push Notifications capability, and it
+would claim an entitlement backing no code. The module is still a dependency
+and still autolinked: local scheduling needs no entitlement. Restore the plugin
+only alongside real remote push, enabling the App ID capability and
+regenerating the provisioning profile in the same change, or when Android
+ships, since the Android half carries the notification icon and colour.
+
+That profile regeneration already cost three failed builds. Enabling a
+capability on the App ID invalidates every provisioning profile issued before
+it, so builds keep failing on "Provisioning profile doesn't include the Push
+Notifications capability" even after the plugin is removed again, and
+`--clear-cache` does nothing because the stale profile is the problem rather
+than the app's entitlements. If you see that error and the plugin is not in
+`app.json`, regenerate the profile with `eas credentials` before changing any
+code. `src/lib/notifications.ts` says the same thing at the point
+someone would undo it.
+
 Permission is requested on first trip creation, not on first launch, because
 asking before there is a trip is the fastest way to a permanent no. The master
 toggle lives in the profile sheet under PREFERENCES, and a denied permission
