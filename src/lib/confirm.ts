@@ -62,6 +62,79 @@ export function confirmDeleteItem(title: string, onConfirm: () => void) {
 }
 
 /**
+ * Where a document comes from: a file, or the photo library.
+ *
+ * Two sources rather than one picker because they are two different system
+ * UIs, and asking first is shorter than opening the wrong one.
+ */
+export function openAddDocument(onFile: () => void, onPhoto: () => void) {
+  const options = ['Cancel', 'Choose a File', 'Choose a Photo'];
+
+  if (Platform.OS === 'ios') {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: 'Add document', options, cancelButtonIndex: 0, userInterfaceStyle: 'dark' },
+      (index) => {
+        if (index === 1) onFile();
+        if (index === 2) onPhoto();
+      }
+    );
+    return;
+  }
+
+  if (Platform.OS === 'web') {
+    // No photo library worth reaching on the QA harness, so this is the file
+    // branch and nothing else.
+    onFile();
+    return;
+  }
+
+  Alert.alert('Add document', undefined, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Choose a File', onPress: onFile },
+    { text: 'Choose a Photo', onPress: onPhoto },
+  ]);
+}
+
+/** Long press on a document row. Delete confirms, because the file goes too. */
+export function openDocumentMenu(title: string, onRename: () => void, onDelete: () => void) {
+  const confirmDelete = () =>
+    alert(
+      'Delete document?',
+      'This deletes the document and the file behind it.',
+      'Delete',
+      onDelete
+    );
+
+  if (Platform.OS === 'ios') {
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title,
+        options: ['Cancel', 'Rename', 'Delete Document'],
+        destructiveButtonIndex: 2,
+        cancelButtonIndex: 0,
+        userInterfaceStyle: 'dark',
+      },
+      (index) => {
+        if (index === 1) onRename();
+        if (index === 2) confirmDelete();
+      }
+    );
+    return;
+  }
+
+  if (Platform.OS === 'web') {
+    confirmDelete();
+    return;
+  }
+
+  Alert.alert(title, undefined, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Rename', onPress: onRename },
+    { text: 'Delete Document', style: 'destructive', onPress: confirmDelete },
+  ]);
+}
+
+/**
  * The Trip Detail overflow menu.
  *
  * Share is listed but disabled, because the row is a signpost rather than a

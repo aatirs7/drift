@@ -26,3 +26,6 @@ export const PILL_HEIGHT = 54;
 /** InlineCalendar: one day cell, and the selection circle inside it. */
 export const DAY_CELL = 42;
 export const DAY_CIRCLE = 32;
+
+/** The dashed Add slot: a rounded rectangle, not a pill. */
+export const DASHED_RADIUS = 14;
