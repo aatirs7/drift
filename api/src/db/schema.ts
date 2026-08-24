@@ -68,6 +68,16 @@ export type ItemMeta = {
   confirmation?: string;
 };
 
+/**
+ * Where an item came from.
+ *
+ * `manual` is someone typing it in, `parsed` is extracted from a pasted
+ * confirmation, `suggested` is proposed by the planner and accepted. It is
+ * provenance only: once a row exists all three behave identically, and nothing
+ * in the app may treat a suggested item as second class.
+ */
+export const itemSourceEnum = pgEnum('item_source', ['manual', 'parsed', 'suggested']);
+
 export const users = pgTable('users', {
   // Clerk user id once Clerk lands. Until then, a single seeded owner.
   id: text('id').primaryKey(),
@@ -146,6 +156,9 @@ export const tripItems = pgTable(
     // From the planner, later. Present now so Maps handoff has somewhere to
     // read a real place from instead of guessing at an address string.
     placeId: text('place_id'),
+    // Provenance, not behaviour. Defaulted so every existing row is manual
+    // without a backfill.
+    source: itemSourceEnum('source').notNull().default('manual'),
 
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

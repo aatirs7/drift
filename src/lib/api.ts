@@ -1,4 +1,4 @@
-import type { DateString, ItemMeta, ItemType, TimeString } from '@/data/types';
+import type { DateString, ItemMeta, ItemSource, ItemType, TimeString } from '@/data/types';
 
 /**
  * Client for the Drift API.
@@ -25,6 +25,7 @@ export type ApiTripItem = {
   sortOrder: number;
   meta: ItemMeta | null;
   placeId: string | null;
+  source: ItemSource;
 };
 
 export type ApiDocument = {
@@ -162,6 +163,7 @@ export function createItem(
     subtitle?: string;
     meta?: ItemMeta | null;
     placeId?: string | null;
+    source?: ItemSource;
   }
 ): Promise<{ item: ApiTripItem }> {
   return request(`/api/trips/${tripId}/items`, {

@@ -29,6 +29,7 @@ import { DEFAULT_HERO, HERO_FALLBACKS, TRIPS, TRIP_DOCUMENTS, TRIP_ITEMS } from 
 import type {
   DateString,
   ItemMeta,
+  ItemSource,
   ItemType,
   TimeString,
   Trip,
@@ -68,6 +69,10 @@ export type NewItemInput = {
   subtitle: string;
   /** The structured fields, when the user filled any in. */
   meta?: ItemMeta | null;
+  /** A verified place, when one is known. The planner sets this. */
+  placeId?: string | null;
+  /** Defaults to manual server side. The planner sends 'suggested'. */
+  source?: ItemSource;
 };
 
 export type NewDocumentInput = {

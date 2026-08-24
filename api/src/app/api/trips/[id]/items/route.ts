@@ -75,6 +75,7 @@ export async function POST(request: Request, { params }: Context) {
         sortOrder: body.sortOrder ?? 0,
         meta: body.meta ?? null,
         placeId: body.placeId ?? null,
+        source: body.source ?? 'manual',
       })
       .returning();
 

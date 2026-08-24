@@ -7,6 +7,9 @@ const TIME = z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/, 'expected HH:MM or
 
 export const itemTypes = ['flight', 'train', 'hotel', 'food', 'activity', 'other'] as const;
 
+/** Provenance. See itemSourceEnum in src/db/schema.ts. */
+export const itemSources = ['manual', 'parsed', 'suggested'] as const;
+
 export const createTripSchema = z
   .object({
     city: z.string().min(1).max(120),
@@ -107,6 +110,7 @@ const itemFields = z.object({
   sortOrder: z.number().int().min(0).optional(),
   meta: itemMetaSchema.nullable().optional(),
   placeId: z.string().max(200).nullable().optional(),
+  source: z.enum(itemSources).optional(),
 });
 
 export const createItemSchema = itemFields.superRefine(checkMetaAgainstType);

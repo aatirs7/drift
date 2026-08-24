@@ -20,6 +20,12 @@ import type { ImageSourcePropType } from 'react-native';
 
 export type ItemType = 'flight' | 'train' | 'hotel' | 'food' | 'activity' | 'other';
 
+/**
+ * Where an item came from. Provenance only: a suggested item is an ordinary
+ * item everywhere in the UI, and nothing may render it differently.
+ */
+export type ItemSource = 'manual' | 'parsed' | 'suggested';
+
 /** Dates are plain YYYY-MM-DD, compared lexically to sidestep timezone drift. */
 export type DateString = string;
 
@@ -101,6 +107,7 @@ export type TripItem = {
   sortOrder: number;
   meta?: ItemMeta | null;
   placeId?: string | null;
+  source?: ItemSource;
 };
 
 export type TripDocument = {
