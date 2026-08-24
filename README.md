@@ -23,12 +23,35 @@ replaces it in Phase 2.
 
 ### Over the air updates
 
-JS-only changes ship with `eas update --branch production`. Native changes, which
-means anything that adds or removes a native module, still need a build. The
-runtime version uses the `fingerprint` policy so the two cannot be confused.
+JS-only changes ship with:
 
-Note that a build made before `expo-updates` was added cannot receive updates at
-all: the update client has to be compiled in.
+```
+eas update --branch production --environment production
+```
+
+Native changes still need a build. The runtime version uses the `fingerprint`
+policy, so the two cannot be confused. A build made before `expo-updates` was
+added cannot receive updates at all: the update client has to be compiled in.
+
+Two things about that fingerprint have already cost a wasted publish.
+
+`eas.json` is one of its inputs. Adding `ascAppId` to the submit profile changed
+the fingerprint, and the update published against a runtime version no
+installed build had. Anything published after an `eas.json` edit reaches nothing
+until the next build. That is why `ascAppId` is not in the file: it is only
+needed at submit time, and putting it back strands every installed build. Add it
+alongside the next build, not before one.
+
+Line endings are the other input. Git checks files out as CRLF on Windows, and a
+file that was uploaded to a build as LF hashes differently once it comes back as
+CRLF, even when `git diff` is clean. If a fingerprint differs for no visible
+reason, compare bytes, not diffs.
+
+Check before publishing, rather than finding out afterwards:
+
+```
+eas fingerprint:compare --build-id <the installed build>
+```
 
 ### Web QA
 
