@@ -13,6 +13,8 @@ type FieldProps = {
   onPress?: () => void;
   /** Suppress the divider on the last field of a group. */
   last?: boolean;
+  /** Sits at the right of the row, for example a settings toggle. */
+  accessory?: ReactNode;
   children: ReactNode;
 };
 
@@ -20,7 +22,14 @@ type FieldProps = {
  * One row of a sheet form: micro-label above, value or input below, hairline
  * underneath. Text fields carry no edit affordance, the row is the affordance.
  */
-export function SheetField({ label, icon: Icon, onPress, last = false, children }: FieldProps) {
+export function SheetField({
+  label,
+  icon: Icon,
+  onPress,
+  last = false,
+  accessory,
+  children,
+}: FieldProps) {
   const body = (
     <View style={[styles.field, last && styles.fieldLast]}>
       {Icon ? (
@@ -35,6 +44,7 @@ export function SheetField({ label, icon: Icon, onPress, last = false, children 
         <Text style={[t('microLabel'), styles.label]}>{label}</Text>
         {children}
       </View>
+      {accessory ? <View style={styles.accessory}>{accessory}</View> : null}
     </View>
   );
 
@@ -105,6 +115,9 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
+  },
+  accessory: {
+    marginLeft: 12,
   },
   label: {
     marginBottom: 3,

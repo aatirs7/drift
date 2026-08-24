@@ -11,14 +11,21 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { NotificationSync } from '@/components/NotificationSync';
 import { OnboardingGate } from '@/components/OnboardingGate';
 import { PinGate } from '@/components/PinGate';
 import { TripsProvider } from '@/data/store';
+import { installNotificationHandler } from '@/lib/notifications';
 import { colors } from '@/theme/colors';
 
 SplashScreen.preventAutoHideAsync().catch(() => {
   // Already hidden, nothing to do.
 });
+
+// How a notification behaves when one arrives with the app open. Set once, at
+// module scope, because it has to be in place before any notification can be
+// delivered rather than after the first render.
+installNotificationHandler();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -45,6 +52,7 @@ export default function RootLayout() {
       <OnboardingGate>
         <PinGate>
           <TripsProvider>
+            <NotificationSync />
             <Stack
               screenOptions={{
                 headerShown: false,
