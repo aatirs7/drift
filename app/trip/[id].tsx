@@ -11,22 +11,24 @@ import { HeaderBar } from '@/components/HeaderBar';
 import { HeroCreditLine } from '@/components/HeroCreditLine';
 import { HeroPhoto } from '@/components/HeroPhoto';
 import { ListRow } from '@/components/ListRow';
-import { SectionLabel } from '@/components/SectionLabel';
+import { TripDocuments } from '@/components/TripDocuments';
 import { StackedDate } from '@/components/StackedDate';
 import { Countdown, DayTicks } from '@/components/TripProgress';
 import { useTrips } from '@/data/store';
 import { confirmDeleteItem, openTripMenu } from '@/lib/confirm';
-import { DocumentIcon, iconForType } from '@/lib/icons';
+import { iconForType } from '@/lib/icons';
 import {
   dayOfTrip,
   daysToDeparture,
   formatRangeLabel,
+  itemSubtitle,
   itemsForDate,
   stackedDate,
   tripLengthDays,
   tripName,
   tripStatus,
 } from '@/lib/trips';
+import { formatTemperature, useWeather } from '@/lib/weather';
 import { colors } from '@/theme/colors';
 import { HERO_DETAIL, SCREEN_PAD } from '@/theme/layout';
 import { t } from '@/theme/type';
@@ -53,6 +55,13 @@ export default function TripDetail() {
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const day = selected ?? (trip ? (status === 'current' ? today : trip.startDate) : today);
+
+  // Hooks cannot sit below the missing trip return, so this runs with an empty
+  // id for a trip that does not exist. That request is never made, because the
+  // screen unmounts, and an empty forecast renders nothing either way.
+  const forecast = useWeather(trip?.id ?? '');
+  const tempC = forecast[day];
+  const temperature = tempC === undefined ? null : formatTemperature(tempC);
 
   if (!trip) {
     return (
@@ -119,6 +128,16 @@ export default function TripDetail() {
             selected={day}
             onSelect={setSelected}
           />
+
+          {/*
+            The selected day's temperature, at the boundary below the strip.
+            Absent for a day outside the forecast window, a past day, a trip
+            with no coordinate, and offline. Weather never shows a placeholder,
+            so there is nothing here rather than a dash.
+          */}
+          {temperature ? (
+            <Text style={[t('rowMeta'), styles.temperature]}>{temperature}</Text>
+          ) : null}
         </View>
 
         {items.length > 0 ? (
@@ -127,7 +146,7 @@ export default function TripDetail() {
               key={item.id}
               icon={iconForType(item.type)}
               title={item.title}
-              subtitle={item.subtitle}
+              subtitle={itemSubtitle(item)}
               meta={item.time}
               last={i === items.length - 1}
               onLongPress={() => confirmDeleteItem(item.title, () => removeItem(item.id))}
@@ -144,20 +163,12 @@ export default function TripDetail() {
           </View>
         )}
 
-        {documents.length > 0 ? (
-          <>
-            <SectionLabel label="Other documents" />
-            {documents.map((doc, i) => (
-              <ListRow
-                key={doc.id}
-                icon={DocumentIcon}
-                title={doc.title}
-                subtitle={doc.subtitle}
-                last={i === documents.length - 1}
-              />
-            ))}
-          </>
-        ) : null}
+        {/*
+          Always rendered, unlike the other sections. An empty documents
+          section is still the only place to attach the first one, so hiding
+          it until one exists would hide the way to create one.
+        */}
+        <TripDocuments tripId={trip.id} documents={documents} />
       </ScrollView>
 
       <AddItemSheet
@@ -192,6 +203,11 @@ const styles = StyleSheet.create({
   },
   progress: {
     paddingHorizontal: SCREEN_PAD,
+  },
+  temperature: {
+    position: 'absolute',
+    right: SCREEN_PAD,
+    bottom: 0,
   },
   calendar: {
     marginTop: 22,

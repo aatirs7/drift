@@ -55,7 +55,16 @@
           }
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-web-browser",
+      "expo-notifications",
+      "expo-document-picker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Drift attaches photos you choose to a trip, so your tickets and bookings travel with it."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
