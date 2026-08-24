@@ -1,0 +1,155 @@
+import { and, eq, sql } from 'drizzle-orm';
+
+import { db } from '@/db/client';
+import { type CachedPlace, placeSearchCache } from '@/db/schema';
+
+import { newId } from './ids';
+import type { PlaceCandidate, PlaceCategory, PlacesProvider } from './places';
+
+/**
+ * Postgres caching for place searches.
+ *
+ * Caching lives here rather than in the provider, the same way it lives in the
+ * weather route rather than in weather.ts: a provider answers questions, and
+ * how often it is asked is the caller's business.
+ *
+ * Postgres rather than `unstable_cache` because this cache has to survive a
+ * deploy. Photos can afford to be refetched after a release, since Unsplash is
+ * free and the cost of a miss is a slower first paint. A places provider bills
+ * per call, so a redeploy that emptied the cache would re-buy every search the
+ * app had already paid for, and releases are frequent.
+ *
+ * One row per (destination, category), holding a growing pool of candidates
+ * rather than the answer to one phrasing. See the table comment in schema.ts
+ * for why the query text is not part of the key.
+ */
+
+/** How long a cached search is good for. Venues and hours move slowly. */
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** Ceiling on a pool, so a busy destination cannot grow an unbounded row. */
+const MAX_POOL = 40;
+
+/** Lowercase and strip accents, so "Sao Paulo" and "São Paulo" share a row. */
+function fold(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function toCandidate(row: CachedPlace): PlaceCandidate {
+  return {
+    placeId: row.placeId,
+    name: row.name,
+    address: row.address,
+    category: row.category as PlaceCategory,
+    rating: row.rating,
+    hours: row.hours,
+  };
+}
+
+/**
+ * Candidates for a query, served from Postgres when the pool is fresh.
+ *
+ * On a hit the query is not consulted: the caller gets the whole pool for that
+ * destination and category and picks from it, which is what it would have done
+ * with a narrower result set anyway. On a miss the provider is asked, and what
+ * it returns is merged into the pool rather than replacing it, so a second
+ * search for the same category adds to what the first one bought.
+ *
+ * Never throws. A cache that cannot be read or written falls back to asking
+ * the provider, and a provider that fails returns nothing, which the gate then
+ * treats as "nothing verified" rather than as an error.
+ */
+export async function cachedSearchPlaces(
+  provider: PlacesProvider,
+  destination: string,
+  category: PlaceCategory,
+  query: string
+): Promise<PlaceCandidate[]> {
+  const key = fold(destination);
+
+  let pool: CachedPlace[] = [];
+  try {
+    const row = await db.query.placeSearchCache.findFirst({
+      where: and(eq(placeSearchCache.destination, key), eq(placeSearchCache.category, category)),
+    });
+    if (row) {
+      pool = row.results;
+      const fresh = row.fetchedAt.getTime() > Date.now() - MAX_AGE_MS;
+      if (fresh && pool.length > 0) return pool.map(toCandidate);
+    }
+  } catch (error) {
+    console.error('[drift-api] place cache read failed', error);
+  }
+
+  const found = await provider.searchPlaces(query, category, destination);
+  if (found.length === 0) {
+    // Upstream had nothing, or is down. A stale pool beats an empty one, and
+    // an empty one beats an error.
+    return pool.map(toCandidate);
+  }
+
+  const merged: CachedPlace[] = [];
+  const seen = new Set<string>();
+  for (const candidate of [...found.map(toCached), ...pool]) {
+    if (seen.has(candidate.placeId)) continue;
+    seen.add(candidate.placeId);
+    merged.push(candidate);
+    if (merged.length >= MAX_POOL) break;
+  }
+
+  try {
+    await db
+      .insert(placeSearchCache)
+      .values({
+        id: newId('pc'),
+        destination: key,
+        category,
+        results: merged,
+        fetchedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [placeSearchCache.destination, placeSearchCache.category],
+        // Replaced in place, so the cache stays one row per destination per
+        // category rather than growing a row a day.
+        set: { results: sql`excluded.results`, fetchedAt: new Date() },
+      });
+  } catch (error) {
+    console.error('[drift-api] place cache write failed', error);
+  }
+
+  return merged.map(toCandidate);
+}
+
+function toCached(candidate: PlaceCandidate): CachedPlace {
+  return {
+    placeId: candidate.placeId,
+    name: candidate.name,
+    address: candidate.address,
+    category: candidate.category,
+    rating: candidate.rating,
+    hours: candidate.hours,
+  };
+}
+
+/**
+ * A provider with its searches cached, in the provider's own shape.
+ *
+ * Wrapping rather than changing the call sites keeps the gate and the route
+ * talking to a PlacesProvider and nothing else, so the day a real provider
+ * lands, nothing above this line changes.
+ */
+export function withCache(provider: PlacesProvider): PlacesProvider {
+  return {
+    searchPlaces: (query, category, near) =>
+      cachedSearchPlaces(provider, near, category, query),
+    // Opening hours for a specific date and travel times are not cached. They
+    // are the verification half of the gate, and a stale answer there is
+    // exactly the failure the gate exists to prevent.
+    checkOpen: (placeId, isoDate) => provider.checkOpen(placeId, isoDate),
+    travelTime: (from, to, mode) => provider.travelTime(from, to, mode),
+  };
+}
