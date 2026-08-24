@@ -35,6 +35,27 @@ export type Trip = {
   credit?: HeroCredit;
 };
 
+/**
+ * The structured fields an item may carry, beyond its title and subtitle.
+ *
+ * All optional. Structure is what a user chose to tell us, not a form they had
+ * to complete, and every screen has to render correctly with none of it.
+ */
+export type ItemMeta = {
+  /** Transit only. Origin and destination, for example CPH and KIX. */
+  from?: string;
+  to?: string;
+  /** Transit only. Flight or service number, for example SK983. */
+  code?: string;
+  /** Transit only. Departure and arrival. */
+  depTime?: TimeString;
+  arrTime?: TimeString;
+  /** Anything with a place. */
+  address?: string;
+  /** Booking reference, shown as is. */
+  confirmation?: string;
+};
+
 export type TripItem = {
   id: string;
   tripId: string;
@@ -44,6 +65,8 @@ export type TripItem = {
   title: string;
   subtitle: string;
   sortOrder: number;
+  meta?: ItemMeta | null;
+  placeId?: string | null;
 };
 
 export type TripDocument = {

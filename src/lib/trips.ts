@@ -97,6 +97,25 @@ export function stackedDate(today: DateString, status: TripStatus): [string, str
 }
 
 /**
+ * The dim line under an item title.
+ *
+ * A structured route wins over free text when there is one. "CPH > KIX, SK983"
+ * is what the structured fields exist to produce, and it renders consistently
+ * across every item, which a hand typed subtitle cannot. The subtitle is still
+ * the fallback and is still shown for everything that has no route.
+ */
+export function itemSubtitle(item: TripItem): string {
+  const meta = item.meta;
+  if (meta) {
+    const route = meta.from && meta.to ? `${meta.from} ${ARROW} ${meta.to}` : null;
+    const parts = [route, meta.code].filter(Boolean);
+    if (parts.length > 0) return parts.join(', ');
+    if (!item.subtitle && meta.address) return meta.address;
+  }
+  return item.subtitle;
+}
+
+/**
  * Time is optional on an item. An untimed item has an empty string, which
  * would sort first lexically, so it is pushed to the end of the day instead.
  */
