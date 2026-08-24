@@ -1,9 +1,16 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { ChevronRight } from 'lucide-react-native';
+import { Check, ChevronRight } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/theme/colors';
-import { ICON_CHIP, ICON_SIZE, ICON_STROKE, ROW_HEIGHT, SCREEN_PAD } from '@/theme/layout';
+import {
+  CHECK_CIRCLE,
+  ICON_CHIP,
+  ICON_SIZE,
+  ICON_STROKE,
+  ROW_HEIGHT,
+  SCREEN_PAD,
+} from '@/theme/layout';
 import { t } from '@/theme/type';
 
 type Props = {
@@ -28,6 +35,25 @@ type Props = {
   };
   /** Past trips render dimmer, with the chevron de-emphasised. */
   dim?: boolean;
+  /**
+   * Something offered rather than something recorded, for example a planner
+   * proposal. Renders at 70%, so it reads as lighter than the real rows around
+   * it without disappearing.
+   *
+   * Deliberately not `dim`, which already means "past trip" on Home. One prop
+   * meaning two things is how a shared component starts getting forked.
+   */
+  proposed?: boolean;
+  /**
+   * A hairline circle on the far right that fills white with a dark check.
+   *
+   * A state indicator, not a control: the row's own `onPress` is what toggles
+   * it. That is why this is not the `action` slot, which is a button carrying
+   * its own onPress and swallows the tap.
+   *
+   * Undefined means no circle at all, which is every row outside the planner.
+   */
+  checked?: boolean;
   /** Suppress the divider on the final row of a section. */
   last?: boolean;
 };
@@ -46,17 +72,24 @@ export function ListRow({
   action,
   chevron = false,
   dim = false,
+  proposed = false,
+  checked,
   last = false,
 }: Props) {
   const body = (
     <View style={[styles.row, last && styles.rowLast, dim && styles.dim]}>
       {Icon ? (
-        <View style={styles.chip}>
+        <View style={[styles.chip, proposed && styles.proposed]}>
           <Icon size={ICON_SIZE} strokeWidth={ICON_STROKE} color={colors.textSecondary} />
         </View>
       ) : null}
 
-      <View style={styles.text}>
+      {/*
+        The proposal dimming is applied to the content rather than the row so
+        the check circle keeps full contrast. A 70% white fill reads as a third
+        state, half accepted, which is the one thing it must not look like.
+      */}
+      <View style={[styles.text, proposed && styles.proposed]}>
         <Text style={t('rowTitle')} numberOfLines={1}>
           {title}
         </Text>
@@ -67,7 +100,9 @@ export function ListRow({
         ) : null}
       </View>
 
-      {meta ? <Text style={[t('rowMeta'), styles.meta]}>{meta}</Text> : null}
+      {meta ? (
+        <Text style={[t('rowMeta'), styles.meta, proposed && styles.proposed]}>{meta}</Text>
+      ) : null}
 
       {action ? (
         <Pressable
@@ -82,6 +117,12 @@ export function ListRow({
           <action.icon size={15} strokeWidth={ICON_STROKE} color={colors.textTertiary} />
         </Pressable>
       ) : null}
+
+      {checked === undefined ? null : (
+        <View style={[styles.check, checked && styles.checkOn]}>
+          {checked ? <Check size={13} strokeWidth={2.5} color={colors.bg} /> : null}
+        </View>
+      )}
 
       {chevron ? (
         <ChevronRight
@@ -121,6 +162,23 @@ const styles = StyleSheet.create({
   },
   dim: {
     opacity: 0.6,
+  },
+  proposed: {
+    opacity: 0.7,
+  },
+  check: {
+    width: CHECK_CIRCLE,
+    height: CHECK_CIRCLE,
+    borderRadius: CHECK_CIRCLE / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.textTertiary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 12,
+  },
+  checkOn: {
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   chip: {
     width: ICON_CHIP,
