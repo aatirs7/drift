@@ -96,6 +96,7 @@ cp .env.example .env.local   # fill in, or `vercel env pull .env.local`
 npm run dev                  # port 3000
 npm run db:push              # apply the schema
 npm run db:seed              # reset to the known trips, fetches heroes
+npm run db:backfill          # fill timezone and coordinates on older trips
 npm run db:studio            # browse the data
 ```
 
@@ -110,6 +111,8 @@ health:
 | GET POST | `/trips/{id}/items` | date is validated against the trip range, `time` may be empty |
 | PATCH DELETE | `/items/{id}` | |
 | GET POST | `/trips/{id}/documents` | |
+| POST | `/documents/upload` | presigned URL for one attachment, see Documents |
+| GET | `/weather?tripId=` | cached daily forecast, empty outside the 10 day window |
 | GET | `/photos?city=&country=` | hero preview for the creation flow, no download ping |
 | PATCH DELETE | `/documents/{id}` | |
 
@@ -120,6 +123,115 @@ belongs to one seeded owner. The token ships inside the app bundle, so it is
 extractable from any build. It exists to keep the database from being world
 writable, nothing more. Do not put anything sensitive behind it. See
 `api/src/lib/auth.ts` and `src/lib/api.ts`.
+
+### The timezone rule
+
+Every item time and date is destination-local and stored naive. Nothing
+converts one on its way to a screen. "15:19" on a Kyoto trip reads 15:19 in
+Kyoto, in Virginia, and in the air between them, because it is a fact about the
+trip rather than about the reader.
+
+`trips.timezone` is the single exception and it is not a display value. It is
+an IANA zone resolved once when the trip is created, from the same Open-Meteo
+geocode that supplies `latitude` and `longitude`, and it exists so a wall clock
+time can be turned into a real moment for scheduling a notification. Formatting
+anything through it is a bug.
+
+Trips created before this landed have none of the three. `npm run db:backfill`
+fills them in and is safe to run repeatedly. A trip that still has no zone
+falls back to device local scheduling and shows no weather, so the gap
+degrades rather than breaks.
+
+### Documents
+
+Attachments are PDFs and images, up to 20 MB, stored in Vercel Blob and listed
+under OTHER DOCUMENTS on Trip Detail.
+
+The bytes never pass through the API. A Vercel function cannot accept a request
+body over 4.5 MB, so `POST /documents/upload` returns a presigned PUT URL
+instead, scoped to one pathname, one content type and the size cap, and the
+device uploads straight to Blob. The constraints ride inside the signed URL, so
+Blob enforces them itself.
+
+Presigned rather than the Blob SDK's own client upload flow, because that needs
+`@vercel/blob/client` on the device and that package imports `undici` and
+`node:crypto`. It does not bundle under Metro. A signed URL is just a URL, and
+`expo-file-system` streams the file to it from disk with progress.
+
+Uploaded files are public at an unguessable path. That is a real tradeoff:
+anyone holding the URL can read the file. It is public because the preview
+hands the URL to the system browser, which cannot send an Authorization header.
+When Clerk lands, this should become private storage with signed read URLs.
+
+Preview is `expo-web-browser`, which on iOS is SFSafariViewController: native
+PDF and image rendering with the system's own share button. The intended
+QuickLook module does not exist. There is none in the Expo SDK and the
+community `expo-quick-look` package is not published to npm. `openDocument` in
+`src/lib/documents.ts` is the only place that would have to change if one ever
+ships.
+
+Deleting a document deletes its blob, and deleting a trip deletes the blobs of
+every document on it. Both run after the row is gone and neither can fail the
+request, because an orphaned blob costs money while a row that will not delete
+costs the user their patience.
+
+### Notifications
+
+All local, scheduled on device with `expo-notifications`. There is no push
+infrastructure and none is needed: everything Drift has to say is knowable in
+advance from the itinerary.
+
+`src/lib/schedule.ts` decides what fires and when, and is deliberately pure and
+free of `expo-notifications` so the trigger matrix can be read and tested on
+its own. `src/lib/notifications.ts` is the thin layer that hands the result to
+iOS. `NotificationSync` rebuilds the whole schedule whenever trips or items
+change and again on foreground, because a schedule also goes stale when
+midnight passes or the phone crosses a timezone and nothing in the app happens.
+
+Cancel and reschedule everything, rather than diffing. The schedule is small
+and a diff would have to be right about every edit and deletion to avoid
+leaving a notification behind for an item that no longer exists.
+
+Which clock a notification uses depends on where the user is standing:
+
+| | |
+| --- | --- |
+| Eve of departure, 18:00 | device local, the user is still at home |
+| 3 hours before the first departure | device local, same reason |
+| Morning of each in-trip day, 08:00 | destination local |
+| 45 minutes before a timed item | destination local |
+
+Departure day is the seam between the two, and it is worth knowing why two
+things are missing there. There is no morning summary on day one, because
+08:00 at the destination is the evening before back home and it would land an
+hour after the eve notification. The departing item gets no 45 minute reminder
+either, because it already has the departure one on the clock the user is
+actually reading.
+
+Days with more than six timed items get the morning summary and no per item
+reminders. iOS also keeps at most 64 pending local notifications per app, so
+the plan is sorted by time and truncated to the soonest 64.
+
+Permission is requested on first trip creation, not on first launch, because
+asking before there is a trip is the fastest way to a permanent no. The master
+toggle lives in the profile sheet under PREFERENCES, and a denied permission
+turns that row into a link to iOS Settings rather than a switch that silently
+does nothing.
+
+### Weather
+
+Open-Meteo, fetched server side and cached per trip in Postgres for six hours,
+so there is one shared cache rather than one per device. The client never calls
+the provider.
+
+Shown only on Trip Detail, as one dim temperature for the selected day at the
+calendar strip boundary. Celsius is stored and Fahrenheit is a display
+conversion from the device locale, so there is no unit setting.
+
+Weather never shows a placeholder, never blocks anything, never surfaces an
+error and never appears on Home. A day outside the 10 day window, a past day, a
+trip with no coordinate, an unreachable provider and airplane mode all render
+nothing at all.
 
 ### Hero photos
 
@@ -188,7 +300,7 @@ app/                 routes (expo-router)
   trips.tsx          the VIEW ALL destination
 src/theme/           colors, type scale, layout constants, the easing gradient
 src/components/      shared UI, see below
-src/lib/             derived trip state, date helpers, icon mapping, the lock
+src/lib/             derived trip state, dates, icons, the lock, the scheduler
 src/data/            store (API with bundled fallback), seed data, types
 ```
 
@@ -213,8 +325,8 @@ The input flows share their own set, on the same rule:
 | | |
 | --- | --- |
 | `Sheet` | modal chrome: dimmed backdrop, translucent panel, handle, micro-label |
-| `SheetField` | one form row, micro-label above the value, hairline below |
-| `PillButton` | the white pill that commits a sheet |
+| `SheetField` | one form row, micro-label above the value, hairline below, optional right `accessory` |
+| `PillButton` | the white pill that commits a sheet, plus `outline` and the `dashed` Add slot |
 | `InlineCalendar` | scrolled months, `range` and `single` modes, min and max |
 
 Trip creation is `NewTripFlow`, a full-screen two-stage flow (where, then when)
@@ -273,9 +385,14 @@ on reconnect.
 3. Add trip and add item sheets, All Trips, delete actions, onboarding. Done.
 4. TestFlight feedback round 1: seed data removed, trip creation moved to a
    full-screen guided flow, discoverability and dead buttons fixed. Done.
-   Document attachments are still outstanding, so is real auth behind the sign
-   in screen, and so is the profile sheet beyond the stub in
-   `src/components/ProfileSheet.tsx`.
+5. Trip companion: the timezone rule, structured items, document attachments,
+   local notifications, weather. Done. Live Activity is the remaining piece of
+   that package and is not started, because it needs a native widget extension
+   target rather than JavaScript. Maps handoff is also outstanding.
+
+Real auth behind the sign in screen is still deferred with Clerk. The profile
+sheet is no longer a pure stub, it carries the notification toggle, but it has
+no account in it until Clerk lands.
 
 ## TestFlight
 

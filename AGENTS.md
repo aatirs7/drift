@@ -14,10 +14,15 @@ Hard rules, in order of how easily they are broken:
    fork them per screen. Extend them with props instead.
 4. Trip status, day counts and countdowns are derived from dates in
    `src/lib/trips.ts`. Never store them.
-5. Zero Vercel crons in this project, in any phase.
-6. `UNSPLASH_ACCESS_KEY` is server side only. Anything in an `EXPO_PUBLIC_`
+5. Item times and dates are destination-local and stored naive. Nothing ever
+   converts one for display: "15:19" on a Kyoto trip reads 15:19 everywhere, on
+   every device, in every timezone. `trips.timezone` exists only so a wall
+   clock time can be turned into a real moment for scheduling, and
+   `src/lib/schedule.ts` is the only legitimate reader.
+6. Zero Vercel crons in this project, in any phase.
+7. `UNSPLASH_ACCESS_KEY` is server side only. Anything in an `EXPO_PUBLIC_`
    variable is inlined into the app bundle and is therefore public.
-7. The Unsplash hotlink, download ping and credit line are required by the API
+8. The Unsplash hotlink, download ping and credit line are required by the API
    guidelines, not optional polish. Removing any of them risks production
    access.
 
