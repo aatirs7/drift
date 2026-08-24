@@ -20,6 +20,13 @@ type Props = {
   heightRatio: number;
   /** Rendered over the photo, bottom aligned, inside the faded region. */
   children?: ReactNode;
+  /**
+   * Crossfade duration in ms when `source` changes. Zero everywhere except
+   * Home, which is the one screen whose photo is replaced after first paint,
+   * because its hero rotates. The rest mount with their photo already decided
+   * and a fade would only add a flicker on arrival.
+   */
+  transition?: number;
 };
 
 /**
@@ -33,7 +40,7 @@ type Props = {
  * exactly the same value the screen continues with, and there is no edge at
  * the bottom of the photo at all.
  */
-export function HeroPhoto({ source, heightRatio, children }: Props) {
+export function HeroPhoto({ source, heightRatio, children, transition = 0 }: Props) {
   const { height } = useWindowDimensions();
   const heroHeight = Math.round(height * heightRatio);
   const fadeHeight = Math.round(heroHeight * FADE_FRACTION);
@@ -45,7 +52,7 @@ export function HeroPhoto({ source, heightRatio, children }: Props) {
         source={source}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
-        transition={0}
+        transition={transition}
         cachePolicy="memory-disk"
       />
 

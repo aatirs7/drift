@@ -23,6 +23,7 @@ import { ProfileSheet } from '@/components/ProfileSheet';
 import { SectionLabel } from '@/components/SectionLabel';
 import { StackedDate } from '@/components/StackedDate';
 import { Countdown, DayTicks } from '@/components/TripProgress';
+import { useHeroRotation } from '@/data/heroRotation';
 import { useTrips } from '@/data/store';
 import { confirmDeleteTrip } from '@/lib/confirm';
 import { iconForType } from '@/lib/icons';
@@ -32,6 +33,7 @@ import {
   featuredTrip,
   firstItems,
   formatTripRange,
+  itemSubtitle,
   itemsForDate,
   pastTrips,
   stackedDate,
@@ -56,6 +58,11 @@ export default function Home() {
   const [profile, setProfile] = useState(false);
 
   const featured = featuredTrip(trips, today);
+
+  // Above the early return below: hooks cannot be called conditionally, and
+  // this one deliberately accepts null so the loading and empty branches get a
+  // photo too.
+  const hero = useHeroRotation(featured ?? null);
 
   // First run deliberately lands on the empty state rather than opening the
   // creation flow. Being dropped straight into a city search gives no sense of
@@ -92,9 +99,14 @@ export default function Home() {
       <View style={styles.screen}>
         {header}
         {loading ? (
-          <View style={styles.centered}>
-            <ActivityIndicator color={colors.textTertiary} />
-          </View>
+          <>
+            {/* A photo rather than a bare spinner, and the same photo the
+                empty state will settle on, so nothing swaps underneath. */}
+            <HeroPhoto source={hero.source} heightRatio={HERO_HOME} />
+            <View style={styles.centered}>
+              <ActivityIndicator color={colors.textTertiary} />
+            </View>
+          </>
         ) : (
           <EmptyState onStart={() => setAdding(true)} offline={offline} />
         )}
@@ -128,7 +140,7 @@ export default function Home() {
           />
         }
       >
-        <HeroPhoto source={featured.hero} heightRatio={HERO_HOME}>
+        <HeroPhoto source={hero.source} heightRatio={HERO_HOME} transition={220}>
           {/*
             The hero is the only way into a trip that has no items yet, which
             a freshly added one never does.
@@ -163,7 +175,7 @@ export default function Home() {
           </Pressable>
         </HeroPhoto>
 
-        <HeroCreditLine credit={featured.credit} />
+        <HeroCreditLine credit={hero.credit} />
 
         {error ? <Text style={[t('rowMeta'), styles.error]}>{error} Showing saved trips.</Text> : null}
 
@@ -173,7 +185,7 @@ export default function Home() {
               key={item.id}
               icon={iconForType(item.type)}
               title={item.title}
-              subtitle={item.subtitle}
+              subtitle={itemSubtitle(item)}
               meta={item.time}
               chevron
               last={i === rows.length - 1}

@@ -1,24 +1,27 @@
 import { requireAuth } from '@/lib/auth';
 import { badRequest, ok, serverError } from '@/lib/http';
-import { findHeroPhoto } from '@/lib/unsplash';
+import { cachedHeroPhotos } from '@/lib/photoCache';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const DEFAULT_COUNT = 1;
+const MAX_COUNT = 8;
+
 /**
- * Hero photo preview for a destination, before any trip exists.
+ * Photos of a destination.
  *
- * The trip creation flow crossfades its backdrop to the destination's photo
- * the moment one is picked, which is a photo the client cannot look up itself:
- * UNSPLASH_ACCESS_KEY is server side only and must stay that way.
+ * Home rotates through these so a trip is not represented by one frozen
+ * picture forever. The client cannot do this lookup itself: the Unsplash key
+ * is server side only and must stay that way.
  *
- * This does not ping the download endpoint. The photo is only being looked at
- * here and may never end up on a trip. POST /trips does its own lookup and
- * pings there, which is the point at which the photo is actually used.
+ * No download ping happens here. Reading a photo is not using it, and pinging
+ * for every photo in a set the user will only ever see one of would overcount
+ * the photographer's downloads. POST /photos/used is what reports the one that
+ * actually reaches the screen.
  *
- * That does mean a created trip costs two searches. At the demo tier of 50
- * requests an hour that is fine, and it is another reason to apply for
- * production access before real traffic.
+ * Results are cached server side for a day. See photoCache.ts: the Unsplash
+ * quota is shared across every install, so this cannot be left per request.
  */
 export async function GET(request: Request) {
   const denied = requireAuth(request);
@@ -32,9 +35,16 @@ export async function GET(request: Request) {
     return badRequest(new Error('city and country are both required'));
   }
 
+  const requested = Number(searchParams.get('count') ?? DEFAULT_COUNT);
+  const count = Number.isFinite(requested)
+    ? Math.max(1, Math.min(Math.trunc(requested), MAX_COUNT))
+    : DEFAULT_COUNT;
+
   try {
-    const photo = await findHeroPhoto(city, country, { ping: false });
-    return ok({ photo });
+    const photos = await cachedHeroPhotos(city, country, count);
+    // `photo` is kept alongside so a caller that only wants one does not have
+    // to reach into an array.
+    return ok({ photos, photo: photos[0] ?? null });
   } catch (error) {
     return serverError(error);
   }

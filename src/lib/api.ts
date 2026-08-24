@@ -1,4 +1,4 @@
-import type { DateString, ItemType, TimeString } from '@/data/types';
+import type { DateString, ItemMeta, ItemType, TimeString } from '@/data/types';
 
 /**
  * Client for the Drift API.
@@ -23,6 +23,8 @@ export type ApiTripItem = {
   title: string;
   subtitle: string;
   sortOrder: number;
+  meta: ItemMeta | null;
+  placeId: string | null;
 };
 
 export type ApiDocument = {
@@ -31,6 +33,8 @@ export type ApiDocument = {
   title: string;
   subtitle: string;
   fileUrl: string | null;
+  fileType: string | null;
+  fileSize: number | null;
 };
 
 export type ApiTrip = {
@@ -39,6 +43,8 @@ export type ApiTrip = {
   country: string;
   startDate: DateString;
   endDate: DateString;
+  /** IANA zone, resolved server side at creation. Scheduling only. */
+  timezone: string | null;
   heroImageUrl: string | null;
   heroAuthorName: string | null;
   heroAuthorUrl: string | null;
@@ -101,18 +107,32 @@ export type HeroPreview = {
 };
 
 /**
- * The hero photo a destination would get, before a trip exists.
+ * Photos of a destination, for the rotating hero on Home.
  *
- * Used by the creation flow to crossfade its backdrop the moment a
- * destination is picked. The lookup has to be server side because
- * UNSPLASH_ACCESS_KEY never reaches the bundle.
+ * The lookup has to be server side because UNSPLASH_ACCESS_KEY never reaches
+ * the bundle. The server caches the set, so calling this on every launch is
+ * cheap and does not eat the shared Unsplash quota.
  */
-export function previewHero(
+export function fetchHeroPhotos(
   city: string,
-  country: string
-): Promise<{ photo: HeroPreview | null }> {
-  const query = new URLSearchParams({ city, country });
+  country: string,
+  count: number
+): Promise<{ photos: HeroPreview[] }> {
+  const query = new URLSearchParams({ city, country, count: String(count) });
   return request(`/api/photos?${query}`);
+}
+
+/**
+ * Reports the photo actually on screen, which Unsplash requires.
+ *
+ * Fire and forget. The server dedupes, so calling it more than once for the
+ * same photo costs nothing and never double counts the photographer.
+ */
+export function markPhotoUsed(photoId: string): Promise<{ reported: string | null }> {
+  return request('/api/photos/used', {
+    method: 'POST',
+    body: JSON.stringify({ photoId }),
+  });
 }
 
 export function fetchTrips(): Promise<{ trips: ApiTrip[] }> {
@@ -140,6 +160,8 @@ export function createItem(
     type: ItemType;
     title: string;
     subtitle?: string;
+    meta?: ItemMeta | null;
+    placeId?: string | null;
   }
 ): Promise<{ item: ApiTripItem }> {
   return request(`/api/trips/${tripId}/items`, {
@@ -150,4 +172,68 @@ export function createItem(
 
 export function deleteItem(id: string): Promise<{ deleted: string }> {
   return request(`/api/items/${id}`, { method: 'DELETE' });
+}
+
+/** One day of forecast. Celsius, converted for display on the device. */
+export type ApiWeatherDay = {
+  date: DateString;
+  tempC: number;
+  /** WMO weather interpretation code. */
+  code: number;
+};
+
+/**
+ * Forecast for a trip's days inside the next 10 days.
+ *
+ * Always resolves. The server answers an out of range trip, a trip with no
+ * coordinate and an unreachable provider all the same way, with an empty list,
+ * because weather is never allowed to surface an error.
+ */
+export function fetchWeather(tripId: string): Promise<{ days: ApiWeatherDay[] }> {
+  return request(`/api/weather?tripId=${encodeURIComponent(tripId)}`);
+}
+
+export function createDocument(
+  tripId: string,
+  input: {
+    title: string;
+    subtitle?: string;
+    fileUrl: string;
+    fileType: string;
+    fileSize: number;
+  }
+): Promise<{ document: ApiDocument }> {
+  return request(`/api/trips/${tripId}/documents`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function renameDocument(id: string, title: string): Promise<{ document: ApiDocument }> {
+  return request(`/api/documents/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title }),
+  });
+}
+
+/** Deletes the row and, server side, the blob behind it. */
+export function deleteDocument(id: string): Promise<{ deleted: string }> {
+  return request(`/api/documents/${id}`, { method: 'DELETE' });
+}
+
+/**
+ * The base URL and key, for the one caller that cannot go through `request`.
+ *
+ * Document uploads go straight from the device to Vercel Blob rather than
+ * through this client, because a Vercel function cannot accept a body larger
+ * than 4.5 MB and a document may be 20 MB. src/lib/upload.ts needs the same
+ * base URL to ask for a token and the same key to prove it may have one.
+ * Nothing else should read these.
+ */
+export function apiBaseUrl(): string {
+  return BASE_URL;
+}
+
+export function apiKey(): string {
+  return API_KEY;
 }

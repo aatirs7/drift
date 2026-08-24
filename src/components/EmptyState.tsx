@@ -1,23 +1,13 @@
-import { useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { ImageSourcePropType } from 'react-native';
 
 import { EMPTY_STATE_HEROES } from '@/data/seed';
+import { pickForLaunch } from '@/lib/rotation';
 import { colors } from '@/theme/colors';
 import { SCREEN_PAD } from '@/theme/layout';
 import { t } from '@/theme/type';
 import { BrandGlyph } from './BrandGlyph';
 import { HeroPhoto } from './HeroPhoto';
 import { PillButton } from './PillButton';
-
-/**
- * Advances on each mount so a second look shows a different photo.
- *
- * Seeded from the clock rather than zero. A module counter resets when the
- * process does, so on a real device it restarted at the same photo every
- * launch, which is the opposite of rotating.
- */
-let rotation = Math.floor(Date.now() / 60000);
 
 const HERO_RATIO = 0.55;
 
@@ -29,9 +19,9 @@ type Props = {
 };
 
 export function EmptyState({ onStart, offline = false }: Props) {
-  const hero = useRef<ImageSourcePropType>(
-    EMPTY_STATE_HEROES[rotation++ % EMPTY_STATE_HEROES.length]
-  ).current;
+  // Per launch, not per mount, and the same pick Home uses while it loads, so
+  // the photo does not change underneath you when the load resolves to empty.
+  const hero = pickForLaunch(EMPTY_STATE_HEROES) ?? EMPTY_STATE_HEROES[0];
 
   return (
     <View style={styles.screen}>
