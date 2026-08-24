@@ -13,16 +13,28 @@ import type { ImageSourcePropType } from 'react-native';
 
 import {
   type ApiTrip,
+  createDocument,
   createItem,
   createTrip,
+  deleteDocument,
   deleteItem,
   deleteTrip,
   fetchTrips,
   isApiConfigured,
+  renameDocument,
 } from '@/lib/api';
 import { todayString } from '@/lib/dates';
+import { requestPermission } from '@/lib/notifications';
 import { DEFAULT_HERO, HERO_FALLBACKS, TRIPS, TRIP_DOCUMENTS, TRIP_ITEMS } from './seed';
-import type { DateString, ItemType, TimeString, Trip, TripDocument, TripItem } from './types';
+import type {
+  DateString,
+  ItemMeta,
+  ItemType,
+  TimeString,
+  Trip,
+  TripDocument,
+  TripItem,
+} from './types';
 
 /**
  * Whether to start from the bundled demo trips instead of an empty list.
@@ -54,6 +66,16 @@ export type NewItemInput = {
   type: ItemType;
   title: string;
   subtitle: string;
+  /** The structured fields, when the user filled any in. */
+  meta?: ItemMeta | null;
+};
+
+export type NewDocumentInput = {
+  title: string;
+  /** The blob URL, already uploaded by the time this is called. */
+  fileUrl: string;
+  fileType: string;
+  fileSize: number;
 };
 
 export type TripsState = {
@@ -73,6 +95,10 @@ export type TripsState = {
   addItem: (tripId: string, input: NewItemInput) => void;
   removeTrip: (id: string) => void;
   removeItem: (id: string) => void;
+  /** The upload has already happened. This records the row. */
+  addDocument: (tripId: string, input: NewDocumentInput) => Promise<void>;
+  renameDoc: (id: string, title: string) => void;
+  removeDocument: (id: string) => void;
 };
 
 type Data = {
@@ -98,6 +124,7 @@ function toTrip(trip: ApiTrip): Trip {
     country: trip.country,
     startDate: trip.startDate,
     endDate: trip.endDate,
+    timezone: trip.timezone,
     hero: heroFor(trip),
     credit:
       trip.heroAuthorName && trip.heroAuthorUrl
@@ -187,7 +214,14 @@ export function TripsProvider({ children }: { children: ReactNode }) {
   }, [data]);
 
   const addTrip = useCallback(async (input: NewTripInput): Promise<string> => {
-    const optimistic: Trip = { id: tempId('trip'), ...input, hero: DEFAULT_HERO };
+    // No timezone yet: the server resolves it inside this POST, and the
+    // response below is what fills it in.
+    const optimistic: Trip = {
+      id: tempId('trip'),
+      ...input,
+      hero: DEFAULT_HERO,
+      timezone: null,
+    };
     setData((current) => ({ ...current, trips: [...current.trips, optimistic], error: null }));
 
     // Nothing to reconcile against, so the temporary id is the only id.
@@ -204,6 +238,14 @@ export function TripsProvider({ children }: { children: ReactNode }) {
         ...current,
         trips: current.trips.map((t) => (t.id === optimistic.id ? toTrip(trip) : t)),
       }));
+
+      // The moment to ask, and the only one. There is now a trip to be
+      // reminded about, which is the difference between a permission prompt
+      // that makes sense and one that arrives before the app has done
+      // anything. Not awaited: the caller is navigating to the new trip, and
+      // the prompt is allowed to land over it.
+      void requestPermission();
+
       return trip.id;
     } catch (error) {
       setData((current) => ({
@@ -216,7 +258,13 @@ export function TripsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addItem = useCallback((tripId: string, input: NewItemInput) => {
-    const optimistic: TripItem = { id: tempId('item'), tripId, sortOrder: 0, ...input };
+    const optimistic: TripItem = {
+      id: tempId('item'),
+      tripId,
+      sortOrder: 0,
+      ...input,
+      meta: input.meta ?? null,
+    };
     setData((current) => ({ ...current, items: [...current.items, optimistic], error: null }));
 
     if (!isApiConfigured()) return;
@@ -281,6 +329,73 @@ export function TripsProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  /**
+   * Records an already uploaded file as a document.
+   *
+   * Awaited rather than optimistic, unlike everything else here. The row is
+   * the only thing that makes an uploaded blob findable, so the sheet has to
+   * know whether it saved before it closes. A rejection leaves nothing behind
+   * on screen, which is what "nothing partial saved" means.
+   */
+  const addDocument = useCallback(async (tripId: string, input: NewDocumentInput) => {
+    if (!isApiConfigured()) return;
+
+    try {
+      const { document } = await createDocument(tripId, input);
+      setData((current) => ({
+        ...current,
+        documents: [...current.documents, document],
+        error: null,
+      }));
+    } catch (error) {
+      setData((current) => ({
+        ...current,
+        error: message(error, 'Could not save the document.'),
+      }));
+      throw error;
+    }
+  }, []);
+
+  const renameDoc = useCallback((id: string, title: string) => {
+    const before = latest.current.documents.find((d) => d.id === id);
+
+    setData((current) => ({
+      ...current,
+      documents: current.documents.map((d) => (d.id === id ? { ...d, title } : d)),
+      error: null,
+    }));
+
+    if (!isApiConfigured()) return;
+
+    void renameDocument(id, title).catch((error: unknown) => {
+      setData((current) => ({
+        ...current,
+        documents: current.documents.map((d) => (d.id === id && before ? before : d)),
+        error: message(error, 'Could not rename the document.'),
+      }));
+    });
+  }, []);
+
+  const removeDocument = useCallback((id: string) => {
+    const restore = latest.current.documents.find((d) => d.id === id);
+
+    setData((current) => ({
+      ...current,
+      documents: current.documents.filter((d) => d.id !== id),
+      error: null,
+    }));
+
+    if (!isApiConfigured()) return;
+
+    void deleteDocument(id).catch((error: unknown) => {
+      setData((current) => ({
+        ...current,
+        documents: restore ? [...current.documents, restore] : current.documents,
+        error: message(error, 'Could not delete the document.'),
+      }));
+    });
+  }, []);
+
   const value = useMemo<TripsState>(
     () => ({
       ...data,
@@ -290,8 +405,21 @@ export function TripsProvider({ children }: { children: ReactNode }) {
       addItem,
       removeTrip,
       removeItem,
+      addDocument,
+      renameDoc,
+      removeDocument,
     }),
-    [data, load, addTrip, addItem, removeTrip, removeItem]
+    [
+      data,
+      load,
+      addTrip,
+      addItem,
+      removeTrip,
+      removeItem,
+      addDocument,
+      renameDoc,
+      removeDocument,
+    ]
   );
 
   return createElement(TripsContext.Provider, { value }, children);

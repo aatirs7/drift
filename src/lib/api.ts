@@ -222,18 +222,21 @@ export function deleteDocument(id: string): Promise<{ deleted: string }> {
 }
 
 /**
- * The base URL and key, for the one caller that cannot go through `request`.
+ * A signed URL for uploading one document straight to Vercel Blob.
  *
- * Document uploads go straight from the device to Vercel Blob rather than
- * through this client, because a Vercel function cannot accept a body larger
- * than 4.5 MB and a document may be 20 MB. src/lib/upload.ts needs the same
- * base URL to ask for a token and the same key to prove it may have one.
- * Nothing else should read these.
+ * The bytes never come through this API, because a Vercel function cannot
+ * accept a body over 4.5 MB and a document may be 20 MB. `uploadUrl` is
+ * single use, expires within the hour, and is scoped to this one pathname,
+ * content type and size. `fileUrl` is where the file will be readable.
  */
-export function apiBaseUrl(): string {
-  return BASE_URL;
-}
-
-export function apiKey(): string {
-  return API_KEY;
+export function requestUploadUrl(input: {
+  tripId: string;
+  filename: string;
+  contentType: string;
+  size: number;
+}): Promise<{ uploadUrl: string; fileUrl: string }> {
+  return request('/api/documents/upload', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }

@@ -3,6 +3,18 @@
 //
 // Trip status, day counts and countdowns are always derived from dates, never
 // stored. See src/lib/trips.ts.
+//
+// THE TIMEZONE RULE
+//
+// Every time and date here is destination-local and naive. Nothing in the app
+// converts one. "15:19" on a Kyoto trip reads 15:19 on a phone in Kyoto and
+// 15:19 on a phone in Virginia, because it is a fact about the trip and not
+// about the reader.
+//
+// `Trip.timezone` is the single exception, and it is not a display value. It
+// exists so a wall clock time can be turned into a real moment for scheduling
+// a notification. Formatting anything through it is a bug. See
+// src/lib/schedule.ts for the only legitimate use.
 
 import type { ImageSourcePropType } from 'react-native';
 
@@ -33,6 +45,14 @@ export type Trip = {
   /** A remote URL from the API, or a bundled asset when offline. */
   hero: ImageSourcePropType;
   credit?: HeroCredit;
+  /**
+   * IANA zone for the destination, for example Asia/Tokyo.
+   *
+   * Scheduling only. Read THE TIMEZONE RULE above. Null when the destination
+   * could not be geocoded, in which case scheduling falls back to device
+   * local rather than guessing.
+   */
+  timezone: string | null;
 };
 
 /**
@@ -40,6 +60,7 @@ export type Trip = {
  *
  * All optional. Structure is what a user chose to tell us, not a form they had
  * to complete, and every screen has to render correctly with none of it.
+ * Times here are destination-local and naive, exactly like `time`.
  */
 export type ItemMeta = {
   /** Transit only. Origin and destination, for example CPH and KIX. */
@@ -47,14 +68,27 @@ export type ItemMeta = {
   to?: string;
   /** Transit only. Flight or service number, for example SK983. */
   code?: string;
-  /** Transit only. Departure and arrival. */
+  /**
+   * Transit only. Departure and arrival.
+   *
+   * Distinct from `time`, which is only what the itinerary sorts by. The
+   * departure notification reads this, so an item whose `time` was set to a
+   * check in reminder still notifies against the real departure.
+   */
   depTime?: TimeString;
   arrTime?: TimeString;
-  /** Anything with a place. */
+  /** Anything with a place. What the Maps handoff would open. */
   address?: string;
   /** Booking reference, shown as is. */
   confirmation?: string;
 };
+
+/** The types that move you somewhere, and so carry transit meta. */
+export const TRANSIT_TYPES: ItemType[] = ['flight', 'train'];
+
+export function isTransit(type: ItemType): boolean {
+  return TRANSIT_TYPES.includes(type);
+}
 
 export type TripItem = {
   id: string;
@@ -74,6 +108,11 @@ export type TripDocument = {
   tripId: string;
   title: string;
   subtitle: string;
+  /** The blob URL. Null on a row that predates attachments. */
+  fileUrl: string | null;
+  /** Mime type and byte size as reported by the upload. */
+  fileType: string | null;
+  fileSize: number | null;
 };
 
 export type TripStatus = 'past' | 'current' | 'upcoming';
