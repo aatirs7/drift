@@ -6,7 +6,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-const EM_DASH = '—';
+// Written as an escape so this file does not trip its own check.
+const EM_DASH = String.fromCharCode(0x2014);
 const EXTENSIONS = /\.(ts|tsx|js|jsx|mjs|json|md)$/;
 
 const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' })
