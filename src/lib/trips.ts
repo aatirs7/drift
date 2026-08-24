@@ -1,0 +1,111 @@
+import type { DateString, Trip, TripItem, TripStatus } from '@/data/types';
+import {
+  addDays,
+  daysBetween,
+  dayOfMonth,
+  formatCompactDate,
+  formatLongDate,
+  formatShortDate,
+  monthShort,
+  weekdayLong,
+} from './dates';
+
+/** Derived, never stored. */
+export function tripStatus(trip: Trip, today: DateString): TripStatus {
+  if (today < trip.startDate) return 'upcoming';
+  if (today > trip.endDate) return 'past';
+  return 'current';
+}
+
+/** Inclusive length. Sep 13 to Sep 24 is 12 days. */
+export function tripLengthDays(trip: Trip): number {
+  return daysBetween(trip.startDate, trip.endDate) + 1;
+}
+
+/** 1 based day index within the trip. */
+export function dayOfTrip(trip: Trip, today: DateString): number {
+  return daysBetween(trip.startDate, today) + 1;
+}
+
+export function daysToDeparture(trip: Trip, today: DateString): number {
+  return daysBetween(today, trip.startDate);
+}
+
+/** Every date in the trip, start through end inclusive. */
+export function tripDates(trip: Trip): DateString[] {
+  const out: DateString[] = [];
+  for (let i = 0; i < tripLengthDays(trip); i++) out.push(addDays(trip.startDate, i));
+  return out;
+}
+
+/** The current trip if there is one, otherwise the soonest upcoming trip. */
+export function featuredTrip(trips: Trip[], today: DateString): Trip | undefined {
+  const current = trips.find((t) => tripStatus(t, today) === 'current');
+  if (current) return current;
+  return upcomingTrips(trips, today)[0];
+}
+
+export function upcomingTrips(trips: Trip[], today: DateString): Trip[] {
+  return trips
+    .filter((t) => tripStatus(t, today) === 'upcoming')
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+}
+
+export function pastTrips(trips: Trip[], today: DateString): Trip[] {
+  return trips
+    .filter((t) => tripStatus(t, today) === 'past')
+    .sort((a, b) => b.endDate.localeCompare(a.endDate));
+}
+
+export function tripName(trip: Trip): string {
+  return `${trip.city}, ${trip.country}`;
+}
+
+const ARROW = '›';
+const DOT = '·';
+
+/** "Fri, Oct 3  >  Mon, Oct 12  .  10 Days" with the glyphs from the images. */
+export function formatTripRange(trip: Trip): string {
+  const nights = tripLengthDays(trip);
+  return [
+    formatShortDate(trip.startDate),
+    ARROW,
+    formatShortDate(trip.endDate),
+    DOT,
+    `${nights} Days`,
+  ].join('  ');
+}
+
+/** "SEP 13 - 24", or "SEP 28 - OCT 4" when the trip straddles a month. */
+export function formatRangeLabel(trip: Trip): string {
+  const from = `${monthShort(trip.startDate)} ${dayOfMonth(trip.startDate)}`;
+  const sameMonth = monthShort(trip.startDate) === monthShort(trip.endDate);
+  const to = sameMonth
+    ? `${dayOfMonth(trip.endDate)}`
+    : `${monthShort(trip.endDate)} ${dayOfMonth(trip.endDate)}`;
+  return `${from} - ${to}`;
+}
+
+/**
+ * The stacked date block on the right of a hero title.
+ * Current trip: "Today" over "Tue, September 15".
+ * Future trip:  "Sep 15" over "Tuesday".
+ */
+export function stackedDate(today: DateString, status: TripStatus): [string, string] {
+  if (status === 'current') return ['Today', formatLongDate(today)];
+  return [formatCompactDate(today), weekdayLong(today)];
+}
+
+export function itemsForDate(items: TripItem[], tripId: string, date: DateString): TripItem[] {
+  return items
+    .filter((i) => i.tripId === tripId && i.date === date)
+    .sort((a, b) => a.time.localeCompare(b.time) || a.sortOrder - b.sortOrder);
+}
+
+/** For a future trip, the first booked items so the home screen has content. */
+export function firstItems(items: TripItem[], tripId: string, limit: number): TripItem[] {
+  return items
+    .filter((i) => i.tripId === tripId)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+    .slice(0, limit);
+}

@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Drift device frame</title>
+<style>
+  html,body{margin:0;height:100%;background:#1c1c1f;display:grid;place-items:center;font-family:system-ui}
+  iframe{width:402px;height:874px;border:0;border-radius:0;background:#0A0A0B;display:block}
+</style>
+<iframe id="f" src="/"></iframe>
+<script>
+  // Route the frame from the parent hash so screenshots can target a screen.
+  const f = document.getElementById('f');
+  const sync = () => { f.src = location.hash ? location.hash.slice(1) : '/'; };
+  addEventListener('hashchange', sync); sync();
+</script>
