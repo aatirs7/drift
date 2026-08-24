@@ -1,24 +1,55 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AddTripSheet } from '@/components/AddTripSheet';
 import { HeaderBar } from '@/components/HeaderBar';
 import { ListRow } from '@/components/ListRow';
+import { PillButton } from '@/components/PillButton';
+import { SectionLabel } from '@/components/SectionLabel';
 import { useTrips } from '@/data/store';
+import type { Trip } from '@/data/types';
+import { confirmDeleteTrip } from '@/lib/confirm';
 import { formatTripRange, pastTrips, tripName, upcomingTrips } from '@/lib/trips';
 import { colors } from '@/theme/colors';
-import { HEADER_HEIGHT, SCREEN_PAD } from '@/theme/layout';
+import { HEADER_HEIGHT, PILL_HEIGHT, SCREEN_PAD } from '@/theme/layout';
 import { t } from '@/theme/type';
 
-/** The VIEW ALL destination. Same row component, no hero. */
+/**
+ * The VIEW ALL destination. No hero, no caps: every trip in both sections,
+ * which is the point of getting here from a capped section on Home.
+ */
 export default function AllTrips() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { filter } = useLocalSearchParams<{ filter?: string }>();
-  const { trips: allTrips, today } = useTrips();
+  const { trips: allTrips, today, addTrip, removeTrip } = useTrips();
+  const [adding, setAdding] = useState(false);
 
-  const past = filter === 'past';
-  const trips = past ? pastTrips(allTrips, today) : upcomingTrips(allTrips, today);
+  const upcoming = upcomingTrips(allTrips, today);
+  const past = pastTrips(allTrips, today);
+
+  function section(label: string, trips: Trip[], dim: boolean) {
+    if (trips.length === 0) return null;
+
+    return (
+      <>
+        <SectionLabel label={label} />
+        {trips.map((trip, i) => (
+          <ListRow
+            key={trip.id}
+            title={tripName(trip)}
+            subtitle={formatTripRange(trip)}
+            chevron
+            dim={dim}
+            last={i === trips.length - 1}
+            onPress={() => router.push(`/trip/${trip.id}`)}
+            onLongPress={() => confirmDeleteTrip(tripName(trip), () => removeTrip(trip.id))}
+          />
+        ))}
+      </>
+    );
+  }
 
   return (
     <View style={styles.screen}>
@@ -27,24 +58,25 @@ export default function AllTrips() {
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + HEADER_HEIGHT + 8,
-          paddingBottom: insets.bottom + 40,
+          // Clear of the pinned button, so the last row is never covered.
+          paddingBottom: insets.bottom + PILL_HEIGHT + 40,
         }}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={[t('microLabel'), styles.label]}>{past ? 'Past trips' : 'Upcoming'}</Text>
+        <View style={styles.title}>
+          <Text style={t('microLabel')}>All trips</Text>
+          <Text style={[t('heroTitle'), styles.heading]}>Trips</Text>
+        </View>
 
-        {trips.map((trip, i) => (
-          <ListRow
-            key={trip.id}
-            title={tripName(trip)}
-            subtitle={formatTripRange(trip)}
-            chevron={!past}
-            dim={past}
-            last={i === trips.length - 1}
-            onPress={() => router.push(`/trip/${trip.id}`)}
-          />
-        ))}
+        {section('Upcoming', upcoming, false)}
+        {section('Past', past, true)}
       </ScrollView>
+
+      <View style={[styles.dock, { paddingBottom: insets.bottom + 14 }]}>
+        <PillButton label="Add trip" onPress={() => setAdding(true)} />
+      </View>
+
+      <AddTripSheet visible={adding} onClose={() => setAdding(false)} onSubmit={addTrip} />
     </View>
   );
 }
@@ -54,8 +86,20 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
-  label: {
+  title: {
     paddingHorizontal: SCREEN_PAD,
-    marginBottom: 10,
+    marginBottom: 4,
+  },
+  heading: {
+    marginTop: 6,
+  },
+  dock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: SCREEN_PAD,
+    paddingTop: 12,
+    backgroundColor: colors.bg,
   },
 });

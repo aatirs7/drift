@@ -1,12 +1,46 @@
-import { useCallback, useEffect, useState } from 'react';
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { ReactNode } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 
-import { type ApiTrip, fetchTrips, isApiConfigured } from '@/lib/api';
+import {
+  type ApiTrip,
+  createItem,
+  createTrip,
+  deleteItem,
+  deleteTrip,
+  fetchTrips,
+  isApiConfigured,
+} from '@/lib/api';
 import { todayString } from '@/lib/dates';
 import { DEFAULT_HERO, HERO_FALLBACKS, TRIPS, TRIP_DOCUMENTS, TRIP_ITEMS } from './seed';
-import type { DateString, Trip, TripDocument, TripItem } from './types';
+import type { DateString, ItemType, TimeString, Trip, TripDocument, TripItem } from './types';
 
 export type DataSource = 'api' | 'bundled';
+
+export type NewTripInput = {
+  city: string;
+  country: string;
+  startDate: DateString;
+  endDate: DateString;
+};
+
+export type NewItemInput = {
+  date: DateString;
+  /** Empty when the user did not set one. Those items sort last in a day. */
+  time: TimeString;
+  type: ItemType;
+  title: string;
+  subtitle: string;
+};
 
 export type TripsState = {
   trips: Trip[];
@@ -18,6 +52,19 @@ export type TripsState = {
   /** Set when the API was configured but could not be reached. */
   error: string | null;
   refresh: () => void;
+  addTrip: (input: NewTripInput) => void;
+  addItem: (tripId: string, input: NewItemInput) => void;
+  removeTrip: (id: string) => void;
+  removeItem: (id: string) => void;
+};
+
+type Data = {
+  trips: Trip[];
+  items: TripItem[];
+  documents: TripDocument[];
+  source: DataSource;
+  loading: boolean;
+  error: string | null;
 };
 
 /** Falls back to a bundled photo when a trip has no fetched hero. */
@@ -41,23 +88,37 @@ function toTrip(trip: ApiTrip): Trip {
   };
 }
 
+/** Ids for optimistic rows, replaced by the server id once the POST returns. */
+let pending = 0;
+function tempId(prefix: string): string {
+  pending += 1;
+  return `pending-${prefix}-${pending}`;
+}
+
+function message(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+const TripsContext = createContext<TripsState | null>(null);
+
 /**
  * Trips from the API, falling back to the bundled seed.
  *
  * The fallback is deliberate. A traveller opening the app on a plane should
- * still see their itinerary rather than an error, and it keeps the UI
- * demoable before the API is configured. `source` says which one is in use so
- * the caller can surface that when it matters.
+ * still see their itinerary rather than an error, and it keeps the UI demoable
+ * before the API is configured. `source` says which one is in use so the
+ * caller can surface that when it matters.
+ *
+ * This is a provider rather than a per screen hook because writes have to be
+ * visible everywhere at once. Adding a trip on Trip Detail has to show up on
+ * Home without a refetch, and deleting one has to remove it from both.
+ *
+ * Writes are optimistic: the row goes into state immediately, the request
+ * follows, and a failure rolls the row back and surfaces the error rather than
+ * leaving the list lying.
  */
-export function useTrips(): TripsState {
-  const [state, setState] = useState<{
-    trips: Trip[];
-    items: TripItem[];
-    documents: TripDocument[];
-    source: DataSource;
-    loading: boolean;
-    error: string | null;
-  }>({
+export function TripsProvider({ children }: { children: ReactNode }) {
+  const [data, setData] = useState<Data>({
     trips: TRIPS,
     items: TRIP_ITEMS,
     documents: TRIP_DOCUMENTS,
@@ -69,11 +130,11 @@ export function useTrips(): TripsState {
   const load = useCallback(async () => {
     if (!isApiConfigured()) return;
 
-    setState((current) => ({ ...current, loading: true, error: null }));
+    setData((current) => ({ ...current, loading: true, error: null }));
 
     try {
       const { trips } = await fetchTrips();
-      setState({
+      setData({
         trips: trips.map(toTrip),
         items: trips.flatMap((trip) => trip.items),
         documents: trips.flatMap((trip) => trip.documents.map((d) => ({ ...d }))),
@@ -83,10 +144,10 @@ export function useTrips(): TripsState {
       });
     } catch (error) {
       // Keep whatever is already on screen rather than blanking it.
-      setState((current) => ({
+      setData((current) => ({
         ...current,
         loading: false,
-        error: error instanceof Error ? error.message : 'Could not load trips.',
+        error: message(error, 'Could not load trips.'),
       }));
     }
   }, []);
@@ -95,5 +156,121 @@ export function useTrips(): TripsState {
     void load();
   }, [load]);
 
-  return { ...state, today: todayString(), refresh: () => void load() };
+  // A snapshot for rolling back a failed delete. Kept in a ref rather than
+  // read inside a state updater, which must stay free of side effects.
+  const latest = useRef(data);
+  useEffect(() => {
+    latest.current = data;
+  }, [data]);
+
+  const addTrip = useCallback((input: NewTripInput) => {
+    const optimistic: Trip = { id: tempId('trip'), ...input, hero: DEFAULT_HERO };
+    setData((current) => ({ ...current, trips: [...current.trips, optimistic], error: null }));
+
+    if (!isApiConfigured()) return;
+
+    // The hero photo is fetched server side inside this POST, so the response
+    // is what swaps the placeholder for the real image.
+    void createTrip(input)
+      .then(({ trip }) => {
+        setData((current) => ({
+          ...current,
+          trips: current.trips.map((t) => (t.id === optimistic.id ? toTrip(trip) : t)),
+        }));
+      })
+      .catch((error: unknown) => {
+        setData((current) => ({
+          ...current,
+          trips: current.trips.filter((t) => t.id !== optimistic.id),
+          error: message(error, 'Could not save the trip.'),
+        }));
+      });
+  }, []);
+
+  const addItem = useCallback((tripId: string, input: NewItemInput) => {
+    const optimistic: TripItem = { id: tempId('item'), tripId, sortOrder: 0, ...input };
+    setData((current) => ({ ...current, items: [...current.items, optimistic], error: null }));
+
+    if (!isApiConfigured()) return;
+
+    void createItem(tripId, input)
+      .then(({ item }) => {
+        setData((current) => ({
+          ...current,
+          items: current.items.map((i) => (i.id === optimistic.id ? item : i)),
+        }));
+      })
+      .catch((error: unknown) => {
+        setData((current) => ({
+          ...current,
+          items: current.items.filter((i) => i.id !== optimistic.id),
+          error: message(error, 'Could not save the item.'),
+        }));
+      });
+  }, []);
+
+  const removeTrip = useCallback((id: string) => {
+    const before = latest.current;
+
+    setData((current) => ({
+      ...current,
+      trips: current.trips.filter((t) => t.id !== id),
+      items: current.items.filter((i) => i.tripId !== id),
+      documents: current.documents.filter((d) => d.tripId !== id),
+      error: null,
+    }));
+
+    if (!isApiConfigured()) return;
+
+    void deleteTrip(id).catch((error: unknown) => {
+      setData((current) => ({
+        ...current,
+        trips: before.trips,
+        items: before.items,
+        documents: before.documents,
+        error: message(error, 'Could not delete the trip.'),
+      }));
+    });
+  }, []);
+
+  const removeItem = useCallback((id: string) => {
+    const restore = latest.current.items.find((i) => i.id === id);
+
+    setData((current) => ({
+      ...current,
+      items: current.items.filter((i) => i.id !== id),
+      error: null,
+    }));
+
+    if (!isApiConfigured()) return;
+
+    void deleteItem(id).catch((error: unknown) => {
+      setData((current) => ({
+        ...current,
+        items: restore ? [...current.items, restore] : current.items,
+        error: message(error, 'Could not delete the item.'),
+      }));
+    });
+  }, []);
+
+  const value = useMemo<TripsState>(
+    () => ({
+      ...data,
+      today: todayString(),
+      refresh: () => void load(),
+      addTrip,
+      addItem,
+      removeTrip,
+      removeItem,
+    }),
+    [data, load, addTrip, addItem, removeTrip, removeItem]
+  );
+
+  return createElement(TripsContext.Provider, { value }, children);
+}
+
+export function useTrips(): TripsState {
+  const value = useContext(TripsContext);
+  if (!value) throw new Error('useTrips must be used inside a TripsProvider.');
+  return value;
 }

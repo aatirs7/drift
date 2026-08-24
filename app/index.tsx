@@ -1,17 +1,29 @@
 import { useRouter } from 'expo-router';
-import { Bell, Plus, User } from 'lucide-react-native';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Plus, User } from 'lucide-react-native';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AddTripSheet } from '@/components/AddTripSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { HeaderBar } from '@/components/HeaderBar';
 import { HeroCreditLine } from '@/components/HeroCreditLine';
 import { HeroPhoto } from '@/components/HeroPhoto';
 import { ListRow } from '@/components/ListRow';
+import { ProfileSheet } from '@/components/ProfileSheet';
 import { SectionLabel } from '@/components/SectionLabel';
 import { StackedDate } from '@/components/StackedDate';
 import { Countdown, DayTicks } from '@/components/TripProgress';
 import { useTrips } from '@/data/store';
+import { confirmDeleteTrip } from '@/lib/confirm';
 import { iconForType } from '@/lib/icons';
 import {
   dayOfTrip,
@@ -37,20 +49,33 @@ const FEATURED_ROWS = 3;
 export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { trips, items, today, loading, error, refresh } = useTrips();
+  const { trips, items, today, loading, error, refresh, addTrip, removeTrip } = useTrips();
+  const [adding, setAdding] = useState(false);
+  const [profile, setProfile] = useState(false);
 
   const featured = featuredTrip(trips, today);
+
+  const header = (
+    <HeaderBar
+      wordmark="Drift"
+      actions={[
+        { icon: Plus, label: 'Add trip', onPress: () => setAdding(true) },
+        { icon: User, label: 'Profile', onPress: () => setProfile(true) },
+      ]}
+    />
+  );
+
+  const sheets = (
+    <>
+      <AddTripSheet visible={adding} onClose={() => setAdding(false)} onSubmit={addTrip} />
+      <ProfileSheet visible={profile} onClose={() => setProfile(false)} />
+    </>
+  );
 
   if (!featured) {
     return (
       <View style={styles.screen}>
-        <HeaderBar
-          wordmark="Drift"
-          actions={[
-            { icon: Plus, label: 'Add trip' },
-            { icon: User, label: 'Profile' },
-          ]}
-        />
+        {header}
         {loading ? (
           <View style={styles.centered}>
             <ActivityIndicator color={colors.textTertiary} />
@@ -58,6 +83,7 @@ export default function Home() {
         ) : (
           <EmptyState />
         )}
+        {sheets}
       </View>
     );
   }
@@ -74,13 +100,7 @@ export default function Home() {
 
   return (
     <View style={styles.screen}>
-      <HeaderBar
-        wordmark="Drift"
-        actions={[
-          { icon: Bell, label: 'Notifications' },
-          { icon: User, label: 'Profile' },
-        ]}
-      />
+      {header}
 
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
@@ -94,7 +114,17 @@ export default function Home() {
         }
       >
         <HeroPhoto source={featured.hero} heightRatio={HERO_HOME}>
-          <View style={styles.featured}>
+          {/*
+            The hero is the only way into a trip that has no items yet, which
+            a freshly added one never does.
+          */}
+          <Pressable
+            onPress={() => router.push(`/trip/${featured.id}`)}
+            onLongPress={() => confirmDeleteTrip(tripName(featured), () => removeTrip(featured.id))}
+            accessibilityRole="button"
+            accessibilityLabel={tripName(featured)}
+            style={styles.featured}
+          >
             <View style={styles.featuredHead}>
               <Text style={t('microLabel')}>{isCurrent ? 'Current trip' : 'Next trip'}</Text>
               <StackedDate lines={stackedDate(today, status)} />
@@ -107,7 +137,7 @@ export default function Home() {
             ) : (
               <Countdown days={daysToDeparture(featured, today)} />
             )}
-          </View>
+          </Pressable>
         </HeroPhoto>
 
         <HeroCreditLine credit={featured.credit} />
@@ -134,7 +164,7 @@ export default function Home() {
             <SectionLabel
               label="Upcoming"
               action={upcoming.length > MAX_ROWS ? 'View all' : undefined}
-              onActionPress={() => router.push('/trips?filter=upcoming')}
+              onActionPress={() => router.push('/trips')}
             />
             {upcoming.slice(0, MAX_ROWS).map((trip, i, shown) => (
               <ListRow
@@ -144,6 +174,7 @@ export default function Home() {
                 chevron
                 last={i === shown.length - 1}
                 onPress={() => router.push(`/trip/${trip.id}`)}
+                onLongPress={() => confirmDeleteTrip(tripName(trip), () => removeTrip(trip.id))}
               />
             ))}
           </>
@@ -154,7 +185,7 @@ export default function Home() {
             <SectionLabel
               label="Past trips"
               action={past.length > MAX_ROWS ? 'View all' : undefined}
-              onActionPress={() => router.push('/trips?filter=past')}
+              onActionPress={() => router.push('/trips')}
             />
             {past.slice(0, MAX_ROWS).map((trip, i, shown) => (
               <ListRow
@@ -164,11 +195,14 @@ export default function Home() {
                 dim
                 last={i === shown.length - 1}
                 onPress={() => router.push(`/trip/${trip.id}`)}
+                onLongPress={() => confirmDeleteTrip(tripName(trip), () => removeTrip(trip.id))}
               />
             ))}
           </>
         ) : null}
       </ScrollView>
+
+      {sheets}
     </View>
   );
 }

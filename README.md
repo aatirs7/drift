@@ -69,7 +69,7 @@ health:
 | GET | `/health` | unauthenticated, checks the database |
 | GET POST | `/trips` | list with items and documents, create |
 | GET PATCH DELETE | `/trips/{id}` | items and documents cascade on delete |
-| GET POST | `/trips/{id}/items` | date is validated against the trip range |
+| GET POST | `/trips/{id}/items` | date is validated against the trip range, `time` may be empty |
 | PATCH DELETE | `/items/{id}` | |
 | GET POST | `/trips/{id}/documents` | |
 | PATCH DELETE | `/documents/{id}` | |
@@ -114,8 +114,32 @@ src/data/            store (API with bundled fallback), seed data, types
 from the API and falls back to the bundled seed when the API is unreachable or
 unconfigured, so the app still shows an itinerary offline.
 
+It is backed by `TripsProvider`, mounted once in `app/_layout.tsx`, rather than
+being per screen state. Writes have to be visible everywhere at once: adding a
+trip has to appear on Home without a refetch, and deleting one has to remove it
+from Home and All Trips together. Writes are optimistic, and a failed request
+rolls the row back and sets `error` instead of leaving the list lying.
+
 Three primitives are shared by every screen and must not be forked per screen:
 `HeroPhoto`, `ListRow`, `SectionLabel`.
+
+The input flows share their own set, on the same rule:
+
+| | |
+| --- | --- |
+| `Sheet` | modal chrome: dimmed backdrop, translucent panel, handle, micro-label |
+| `SheetField` | one form row, micro-label above the value, hairline below |
+| `PillButton` | the white pill that commits a sheet |
+| `InlineCalendar` | scrolled months, `range` and `single` modes, min and max |
+
+`InlineCalendar` draws the range fill as two half width bars behind each day
+rather than one bar per row. That is what lets a range wrap across rows: the
+start fills only its right half, the end only its left, and a run gets rounded
+ends where it breaks at a row edge or a month edge. `single` mode never draws
+a fill at all.
+
+Destination search is stubbed against a local list in `src/data/destinations.ts`
+because the API has no destinations route. The TODO there is the swap point.
 
 `HeroPhoto` owns the eased fade from photo to background. The stops follow
 easeInOutSine and are passed as colors with a separate evenly spaced
@@ -135,7 +159,9 @@ brings back the seam the technique exists to remove.
 1. UI on seed data. Done.
 2. Next.js API on Vercel, Neon Postgres, Drizzle, Unsplash heroes. Done, except
    Clerk, which is deferred (see Auth below).
-3. Document attachments, add trip and add item sheets.
+3. Add trip and add item sheets, All Trips, delete actions. Done. Document
+   attachments are still outstanding, and so is the profile sheet beyond the
+   stub in `src/components/ProfileSheet.tsx`.
 
 ## TestFlight
 

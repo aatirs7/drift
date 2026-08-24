@@ -1,8 +1,10 @@
-import type { DateString } from '@/data/types';
+import type { DateString, TimeString } from '@/data/types';
 
 // Fixed name tables rather than toLocaleDateString, so screenshots are
 // deterministic across machines and locales.
 const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** Two letter forms, for the calendar weekday header row. */
+export const WEEKDAYS_MIN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_LONG = [
@@ -85,4 +87,57 @@ export function formatCompactDate(date: DateString): string {
 /** The Sunday on or before `date`. */
 export function startOfWeek(date: DateString): DateString {
   return addDays(date, -parseDate(date).getDay());
+}
+
+export function year(date: DateString): number {
+  return parseDate(date).getFullYear();
+}
+
+/** The first day of the month containing `date`. */
+export function startOfMonth(date: DateString): DateString {
+  const d = parseDate(date);
+  return toDateString(new Date(d.getFullYear(), d.getMonth(), 1));
+}
+
+/** Shifts by whole months, clamping to the first of the month. */
+export function addMonths(date: DateString, months: number): DateString {
+  const d = parseDate(date);
+  return toDateString(new Date(d.getFullYear(), d.getMonth() + months, 1));
+}
+
+export function daysInMonth(date: DateString): number {
+  const d = parseDate(date);
+  return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+}
+
+/** Whole months from the month of `a` to the month of `b`. */
+export function monthsBetween(a: DateString, b: DateString): number {
+  const from = parseDate(a);
+  const to = parseDate(b);
+  return (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+}
+
+/** "October 2024" */
+export function formatMonthYear(date: DateString): string {
+  return `${monthLong(date)} ${year(date)}`;
+}
+
+/** "Oct 22, 2024" */
+export function formatMediumDate(date: DateString): string {
+  return `${monthShort(date)} ${dayOfMonth(date)}, ${year(date)}`;
+}
+
+/** A 24 hour HH:MM string for a Date, which is what the API stores. */
+export function toTimeString(date: Date): TimeString {
+  const h = `${date.getHours()}`.padStart(2, '0');
+  const m = `${date.getMinutes()}`.padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+/** Parses HH:MM onto today's date, for seeding the native time picker. */
+export function parseTime(time: TimeString): Date {
+  const [h = 0, m = 0] = time.split(':').map(Number);
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  return d;
 }

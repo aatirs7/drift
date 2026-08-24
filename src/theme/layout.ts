@@ -18,3 +18,11 @@ export const SECTION_GAP = 28;
 export const MAX_ROWS = 4;
 
 export const HEADER_HEIGHT = 44;
+
+/** Modal sheets: corner radius, and the height of the primary pill button. */
+export const SHEET_RADIUS = 22;
+export const PILL_HEIGHT = 54;
+
+/** InlineCalendar: one day cell, and the selection circle inside it. */
+export const DAY_CELL = 42;
+export const DAY_CIRCLE = 32;

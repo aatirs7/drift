@@ -10,6 +10,9 @@ export const colors = {
   iconCircle: 'rgba(255,255,255,0.06)',      // icon chip background
   pill: 'rgba(255,255,255,0.10)',            // header pill (over photo, add blur)
   accent: 'rgba(255,255,255,0.96)',          // there is no color accent. White is the accent.
+  scrim: 'rgba(0,0,0,0.55)',                 // dims the screen behind a modal sheet
+  sheet: 'rgba(18,18,20,0.86)',              // translucent sheet fill, sits over a blur
+  rangeFill: 'rgba(255,255,255,0.08)',       // calendar fill between a range start and end
 } as const;
 
 // The gradient target expressed as components, so alpha stops can be built from it.

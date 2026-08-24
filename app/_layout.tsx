@@ -12,6 +12,7 @@ import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PinGate } from '@/components/PinGate';
+import { TripsProvider } from '@/data/store';
 import { colors } from '@/theme/colors';
 
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -41,13 +42,15 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <PinGate>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.bg },
-            animation: 'slide_from_right',
-          }}
-        />
+        <TripsProvider>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.bg },
+              animation: 'slide_from_right',
+            }}
+          />
+        </TripsProvider>
       </PinGate>
     </SafeAreaProvider>
   );

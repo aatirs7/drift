@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD');
-const TIME = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'expected HH:MM');
+// Time is optional on an item, and an empty string is how that is recorded.
+// The column stays not null so reads never have to test for null.
+const TIME = z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/, 'expected HH:MM or an empty string');
 
 export const itemTypes = ['flight', 'train', 'hotel', 'food', 'activity', 'other'] as const;
 

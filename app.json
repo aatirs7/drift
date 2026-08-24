@@ -11,7 +11,9 @@
     "backgroundColor": "#0A0A0B",
     "primaryColor": "#0A0A0B",
     "newArchEnabled": true,
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.elysiumventures.drift",
@@ -53,7 +55,8 @@
             "backgroundColor": "#0A0A0B"
           }
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true

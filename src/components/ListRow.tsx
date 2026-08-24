@@ -13,6 +13,8 @@ type Props = {
   /** Right aligned time or date. */
   meta?: string;
   onPress?: () => void;
+  /** Opens the destructive action sheet. Tap still runs onPress. */
+  onLongPress?: () => void;
   chevron?: boolean;
   /** Past trips render dimmer, with the chevron de-emphasised. */
   dim?: boolean;
@@ -30,6 +32,7 @@ export function ListRow({
   subtitle,
   meta,
   onPress,
+  onLongPress,
   chevron = false,
   dim = false,
   last = false,
@@ -66,10 +69,14 @@ export function ListRow({
     </View>
   );
 
-  if (!onPress) return body;
+  if (!onPress && !onLongPress) return body;
 
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => (pressed ? styles.pressed : undefined)}>
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={({ pressed }) => (pressed ? styles.pressed : undefined)}
+    >
       {body}
     </Pressable>
   );

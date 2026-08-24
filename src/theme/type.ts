@@ -27,6 +27,11 @@ export const type = {
   rowTitle: { size: 15, weight: '600', color: 'textPrimary' },
   rowSubtitle: { size: 13, weight: '400', color: 'textSecondary' },
   rowMeta: { size: 12, weight: '400', color: 'textTertiary' },
+  sheetValue: { size: 16, weight: '400', color: 'textPrimary' },
+  calendarMonth: { size: 15, weight: '600', color: 'textPrimary' },
+  calendarWeekday: { size: 12, weight: '400', color: 'textTertiary' },
+  calendarDay: { size: 15, weight: '400', color: 'textPrimary' },
+  pillLabel: { size: 16, weight: '600', color: 'bg' },
   emptyTitle: { size: 17, weight: '600', color: 'textPrimary' },
   emptyBody: { size: 14, weight: '400', color: 'textSecondary', lineHeight: 20 },
 } satisfies Record<string, Spec>;

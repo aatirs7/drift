@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AddItemSheet } from '@/components/AddItemSheet';
 import { CalendarStrip } from '@/components/CalendarStrip';
 import { HeaderBar } from '@/components/HeaderBar';
 import { HeroCreditLine } from '@/components/HeroCreditLine';
@@ -13,6 +14,7 @@ import { SectionLabel } from '@/components/SectionLabel';
 import { StackedDate } from '@/components/StackedDate';
 import { Countdown, DayTicks } from '@/components/TripProgress';
 import { useTrips } from '@/data/store';
+import { confirmDeleteItem } from '@/lib/confirm';
 import { DocumentIcon, iconForType } from '@/lib/icons';
 import {
   dayOfTrip,
@@ -32,13 +34,15 @@ export default function TripDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { trips, items: allItems, documents: allDocuments, today } = useTrips();
+  const { trips, items: allItems, documents: allDocuments, today, error, addItem, removeItem } =
+    useTrips();
 
   const trip = trips.find((candidate) => candidate.id === id);
 
   // Default to today when the trip is in progress, otherwise its first day.
   const status = trip ? tripStatus(trip, today) : 'upcoming';
   const [selected, setSelected] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const day = selected ?? (trip ? (status === 'current' ? today : trip.startDate) : today);
 
   if (!trip) {
@@ -60,7 +64,7 @@ export default function TripDetail() {
       <HeaderBar
         onBack={() => router.back()}
         actions={[
-          { icon: Plus, label: 'Add item' },
+          { icon: Plus, label: 'Add item', onPress: () => setAdding(true) },
           { icon: Menu, label: 'Trip menu' },
         ]}
       />
@@ -80,6 +84,8 @@ export default function TripDetail() {
         </HeroPhoto>
 
         <HeroCreditLine credit={trip.credit} />
+
+        {error ? <Text style={[t('rowMeta'), styles.error]}>{error}</Text> : null}
 
         <View style={styles.progress}>
           {status === 'current' ? (
@@ -107,6 +113,7 @@ export default function TripDetail() {
               subtitle={item.subtitle}
               meta={item.time}
               last={i === items.length - 1}
+              onLongPress={() => confirmDeleteItem(item.title, () => removeItem(item.id))}
             />
           ))
         ) : (
@@ -129,6 +136,14 @@ export default function TripDetail() {
           </>
         ) : null}
       </ScrollView>
+
+      <AddItemSheet
+        visible={adding}
+        trip={trip}
+        defaultDate={day}
+        onClose={() => setAdding(false)}
+        onSubmit={(input) => addItem(trip.id, input)}
+      />
     </View>
   );
 }
@@ -147,6 +162,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     marginBottom: 6,
+  },
+  error: {
+    paddingHorizontal: SCREEN_PAD,
+    paddingTop: 10,
   },
   progress: {
     paddingHorizontal: SCREEN_PAD,

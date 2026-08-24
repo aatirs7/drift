@@ -96,16 +96,23 @@ export function stackedDate(today: DateString, status: TripStatus): [string, str
   return [formatCompactDate(today), weekdayLong(today)];
 }
 
+/**
+ * Time is optional on an item. An untimed item has an empty string, which
+ * would sort first lexically, so it is pushed to the end of the day instead.
+ */
+function byTime(a: TripItem, b: TripItem): number {
+  if (!a.time !== !b.time) return a.time ? -1 : 1;
+  return a.time.localeCompare(b.time) || a.sortOrder - b.sortOrder;
+}
+
 export function itemsForDate(items: TripItem[], tripId: string, date: DateString): TripItem[] {
-  return items
-    .filter((i) => i.tripId === tripId && i.date === date)
-    .sort((a, b) => a.time.localeCompare(b.time) || a.sortOrder - b.sortOrder);
+  return items.filter((i) => i.tripId === tripId && i.date === date).sort(byTime);
 }
 
 /** For a future trip, the first booked items so the home screen has content. */
 export function firstItems(items: TripItem[], tripId: string, limit: number): TripItem[] {
   return items
     .filter((i) => i.tripId === tripId)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+    .sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b))
     .slice(0, limit);
 }
