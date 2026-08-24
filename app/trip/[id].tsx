@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddItemSheet } from '@/components/AddItemSheet';
 import { PillButton } from '@/components/PillButton';
+import { PlannerSheet } from '@/components/PlannerSheet';
 import { CalendarStrip } from '@/components/CalendarStrip';
 import { HeaderBar } from '@/components/HeaderBar';
 import { HeroCreditLine } from '@/components/HeroCreditLine';
@@ -14,6 +15,7 @@ import { ListRow } from '@/components/ListRow';
 import { TripDocuments } from '@/components/TripDocuments';
 import { StackedDate } from '@/components/StackedDate';
 import { Countdown, DayTicks } from '@/components/TripProgress';
+import type { PlanScope } from '@/data/planBlocks';
 import { useTrips } from '@/data/store';
 import { confirmDeleteItem, openTripMenu } from '@/lib/confirm';
 import { iconForType } from '@/lib/icons';
@@ -55,6 +57,9 @@ export default function TripDetail() {
   const status = trip ? tripStatus(trip, today) : 'upcoming';
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  // Null when the planner is closed. The scope is what the sheet plans, so it
+  // is also what says which entry point opened it.
+  const [planning, setPlanning] = useState<PlanScope | null>(null);
   const day = selected ?? (trip ? (status === 'current' ? today : trip.startDate) : today);
 
   // Hooks cannot sit below the missing trip return, so this runs with an empty
@@ -88,10 +93,14 @@ export default function TripDetail() {
             icon: Menu,
             label: 'Trip menu',
             onPress: () =>
-              openTripMenu(tripName(trip), () => {
-                removeTrip(trip.id);
-                router.back();
-              }),
+              openTripMenu(
+                tripName(trip),
+                () => setPlanning({ kind: 'trip' }),
+                () => {
+                  removeTrip(trip.id);
+                  router.back();
+                }
+              ),
           },
         ]}
       />
@@ -175,6 +184,14 @@ export default function TripDetail() {
               onPress={() => setAdding(true)}
               variant="outline"
             />
+            {/* The container has no gap, so the second pill carries its own. */}
+            <View style={styles.planPill}>
+              <PillButton
+                label="Plan this day"
+                onPress={() => setPlanning({ kind: 'day', date: day })}
+                variant="outline"
+              />
+            </View>
           </View>
         )}
 
@@ -185,6 +202,17 @@ export default function TripDetail() {
         */}
         <TripDocuments tripId={trip.id} documents={documents} />
       </ScrollView>
+
+      <PlannerSheet
+        visible={planning !== null}
+        trip={trip}
+        scope={planning}
+        onClose={() => setPlanning(null)}
+        // Ordinary items from here on. The store inserts each optimistically
+        // and itemsForDate sorts the day, so accepted proposals land in place
+        // among whatever was already booked.
+        onAccept={(accepted) => accepted.forEach((input) => addItem(trip.id, input))}
+      />
 
       <AddItemSheet
         visible={adding}
@@ -241,5 +269,8 @@ const styles = StyleSheet.create({
   },
   nothing: {
     paddingVertical: 18,
+  },
+  planPill: {
+    marginTop: 10,
   },
 });

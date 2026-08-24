@@ -137,34 +137,45 @@ export function openDocumentMenu(title: string, onRename: () => void, onDelete: 
 /**
  * The Trip Detail overflow menu.
  *
- * Share is listed but disabled, because the row is a signpost rather than a
- * button. It says the feature is coming without pretending it is here.
+ * Plan sits first because it is the only thing here anyone opens this menu to
+ * do. Share is listed but disabled, because the row is a signpost rather than
+ * a button. It says the feature is coming without pretending it is here.
  */
-export function openTripMenu(name: string, onDelete: () => void) {
+export function openTripMenu(name: string, onPlan: () => void, onDelete: () => void) {
   if (Platform.OS === 'ios') {
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title: name,
-        options: ['Cancel', 'Share (coming soon)', 'Delete Trip'],
-        destructiveButtonIndex: 2,
+        options: ['Cancel', 'Plan this trip', 'Share (coming soon)', 'Delete Trip'],
+        destructiveButtonIndex: 3,
         cancelButtonIndex: 0,
-        disabledButtonIndices: [1],
+        disabledButtonIndices: [2],
         userInterfaceStyle: 'dark',
       },
       (index) => {
-        if (index === 2) confirmDeleteTrip(name, onDelete);
+        if (index === 1) onPlan();
+        if (index === 3) confirmDeleteTrip(name, onDelete);
       }
     );
     return;
   }
 
   if (Platform.OS === 'web') {
+    // The QA harness has one dialog and it answers yes or no, so a menu has to
+    // become a chain of questions. Plan is asked first and declining it falls
+    // through to the delete confirmation, which is the same order as the real
+    // sheet. This path exists for README.md's web QA, not for shipping.
+    if (window.confirm(`${name}\n\nPlan this trip?`)) {
+      onPlan();
+      return;
+    }
     confirmDeleteTrip(name, onDelete);
     return;
   }
 
   Alert.alert(name, undefined, [
     { text: 'Cancel', style: 'cancel' },
+    { text: 'Plan this trip', onPress: onPlan },
     { text: 'Delete Trip', style: 'destructive', onPress: () => confirmDeleteTrip(name, onDelete) },
   ]);
 }
