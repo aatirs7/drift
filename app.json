@@ -17,7 +17,6 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.elysiumventures.drift",
-      "buildNumber": "1",
       "requireFullScreen": true,
       "infoPlist": {
         "UIUserInterfaceStyle": "Dark",
@@ -60,6 +59,12 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "5e80a800-2d62-4bd6-a949-0abcf2d01ba5"
+      }
     }
   }
 }
