@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import type { DateString, ItemType, TimeString, Trip } from '@/data/types';
+import type { DateString, ItemMeta, ItemType, TimeString, Trip } from '@/data/types';
+import { isTransit } from '@/data/types';
 import { formatMediumDate } from '@/lib/dates';
 import { iconForType } from '@/lib/icons';
 import { colors } from '@/theme/colors';
@@ -24,6 +25,7 @@ type Props = {
     type: ItemType;
     title: string;
     subtitle: string;
+    meta?: ItemMeta | null;
   }) => void;
 };
 
@@ -40,6 +42,10 @@ export function AddItemSheet({ visible, trip, defaultDate, onClose, onSubmit }: 
   const [subtitle, setSubtitle] = useState('');
   const [date, setDate] = useState<DateString>(defaultDate);
   const [time, setTime] = useState<TimeString>('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [code, setCode] = useState('');
+  const [address, setAddress] = useState('');
   const [expanded, setExpanded] = useState<Expanded>('none');
 
   // Reset on open rather than on close, so the closing animation plays over
@@ -51,14 +57,51 @@ export function AddItemSheet({ visible, trip, defaultDate, onClose, onSubmit }: 
     setSubtitle('');
     setDate(defaultDate);
     setTime('');
+    setFrom('');
+    setTo('');
+    setCode('');
+    setAddress('');
     setExpanded('none');
   }, [visible, defaultDate]);
 
   const ready = Boolean(type && title.trim() && date);
+  const transit = type !== null && isTransit(type);
+
+  /**
+   * The structured fields, or null when the user filled none in.
+   *
+   * Null rather than an object of empty strings, so an item nobody added
+   * detail to stores nothing instead of a shape full of blanks.
+   */
+  function metaFrom(): ItemMeta | null {
+    const meta: ItemMeta = {};
+
+    if (transit) {
+      if (from.trim()) meta.from = from.trim();
+      if (to.trim()) meta.to = to.trim();
+      if (code.trim()) meta.code = code.trim();
+      // The Time field is labelled Departure for transit, so it is the
+      // departure. Recording it here as well is what lets the departure
+      // notification read a real departure rather than guessing from `time`,
+      // which a later edit could repurpose.
+      if (time) meta.depTime = time;
+    } else if (address.trim()) {
+      meta.address = address.trim();
+    }
+
+    return Object.keys(meta).length > 0 ? meta : null;
+  }
 
   function submit() {
     if (!ready || !type) return;
-    onSubmit({ date, time, type, title: title.trim(), subtitle: subtitle.trim() });
+    onSubmit({
+      date,
+      time,
+      type,
+      title: title.trim(),
+      subtitle: subtitle.trim(),
+      meta: metaFrom(),
+    });
     onClose();
   }
 
@@ -100,13 +143,53 @@ export function AddItemSheet({ visible, trip, defaultDate, onClose, onSubmit }: 
         <FieldInput value={title} onChangeText={setTitle} placeholder="e.g. Flight AA123" />
       </SheetField>
 
-      <SheetField label="Subtitle">
-        <FieldInput
-          value={subtitle}
-          onChangeText={setSubtitle}
-          placeholder="Optional, e.g. details, address"
-        />
-      </SheetField>
+      {/*
+        The structured fields, which depend on the type. A flight has an origin
+        and a destination, a hotel has an address, and showing a hotel a
+        Flight number field is how a form starts feeling like paperwork.
+
+        Nothing here is required. They are offered because the app can act on
+        them, notify against a departure, hand an address to Maps, and an item
+        with none of them filled in is still a perfectly good item.
+      */}
+      {transit ? (
+        <>
+          <View style={styles.pair}>
+            <View style={styles.half}>
+              <SheetField label="From">
+                <FieldInput value={from} onChangeText={setFrom} placeholder="e.g. CPH" />
+              </SheetField>
+            </View>
+            <View style={styles.half}>
+              <SheetField label="To">
+                <FieldInput value={to} onChangeText={setTo} placeholder="e.g. KIX" />
+              </SheetField>
+            </View>
+          </View>
+
+          <SheetField label={type === 'train' ? 'Service' : 'Flight'}>
+            <FieldInput value={code} onChangeText={setCode} placeholder="Optional, e.g. SK983" />
+          </SheetField>
+        </>
+      ) : (
+        <>
+          <SheetField label="Address">
+            <FieldInput
+              value={address}
+              onChangeText={setAddress}
+              placeholder="Optional, where it is"
+            />
+          </SheetField>
+
+          <SheetField label="Subtitle">
+            <FieldInput
+              value={subtitle}
+              onChangeText={setSubtitle}
+              placeholder="Optional, e.g. details"
+            />
+          </SheetField>
+        </>
+      )}
 
       <SheetField
         label="Date"
@@ -128,7 +211,7 @@ export function AddItemSheet({ visible, trip, defaultDate, onClose, onSubmit }: 
       ) : null}
 
       <SheetField
-        label="Time"
+        label={transit ? 'Departure' : 'Time'}
         last
         onPress={() => setExpanded((current) => (current === 'time' ? 'none' : 'time'))}
       >
@@ -159,6 +242,14 @@ const styles = StyleSheet.create({
   chipSelected: {
     backgroundColor: colors.accent,
     borderColor: colors.accent,
+  },
+  pair: {
+    flexDirection: 'row',
+  },
+  half: {
+    // From and To are short and belong together, so they share a row rather
+    // than making the form two fields longer.
+    flex: 1,
   },
   calendar: {
     // Bounded so the fields and the button stay on screen with the calendar

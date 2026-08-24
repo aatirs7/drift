@@ -102,7 +102,8 @@ export function stackedDate(today: DateString, status: TripStatus): [string, str
  * A structured route wins over free text when there is one. "CPH > KIX, SK983"
  * is what the structured fields exist to produce, and it renders consistently
  * across every item, which a hand typed subtitle cannot. The subtitle is still
- * the fallback and is still shown for everything that has no route.
+ * the fallback and is still shown for everything that has no route, which is
+ * most items.
  */
 export function itemSubtitle(item: TripItem): string {
   const meta = item.meta;
