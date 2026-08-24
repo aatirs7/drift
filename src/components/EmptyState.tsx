@@ -10,8 +10,14 @@ import { BrandGlyph } from './BrandGlyph';
 import { HeroPhoto } from './HeroPhoto';
 import { PillButton } from './PillButton';
 
-/** Advances on each mount so relaunching shows a different photo. */
-let rotation = 0;
+/**
+ * Advances on each mount so a second look shows a different photo.
+ *
+ * Seeded from the clock rather than zero. A module counter resets when the
+ * process does, so on a real device it restarted at the same photo every
+ * launch, which is the opposite of rotating.
+ */
+let rotation = Math.floor(Date.now() / 60000);
 
 const HERO_RATIO = 0.55;
 

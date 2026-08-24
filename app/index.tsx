@@ -18,6 +18,7 @@ import { HeaderBar } from '@/components/HeaderBar';
 import { HeroCreditLine } from '@/components/HeroCreditLine';
 import { HeroPhoto } from '@/components/HeroPhoto';
 import { ListRow } from '@/components/ListRow';
+import { PillButton } from '@/components/PillButton';
 import { ProfileSheet } from '@/components/ProfileSheet';
 import { SectionLabel } from '@/components/SectionLabel';
 import { StackedDate } from '@/components/StackedDate';
@@ -40,7 +41,7 @@ import {
   upcomingTrips,
 } from '@/lib/trips';
 import { colors } from '@/theme/colors';
-import { HERO_HOME, ICON_STROKE, MAX_ROWS, SCREEN_PAD } from '@/theme/layout';
+import { HERO_HOME, ICON_STROKE, MAX_ROWS, SCREEN_PAD, SECTION_GAP } from '@/theme/layout';
 import { t } from '@/theme/type';
 
 /** Rows of the featured trip shown inline on Home. */
@@ -222,6 +223,9 @@ export default function Home() {
             ))}
           </>
         ) : null}
+        <View style={styles.addTrip}>
+          <PillButton label="Add a trip" onPress={() => setAdding(true)} variant="outline" />
+        </View>
       </ScrollView>
 
       {sheets}
@@ -263,5 +267,11 @@ const styles = StyleSheet.create({
   },
   rows: {
     marginTop: 4,
+  },
+  addTrip: {
+    // The header plus is easy to miss, and it is the only way to add a trip
+    // once the empty state and its button are gone.
+    paddingHorizontal: SCREEN_PAD,
+    marginTop: SECTION_GAP,
   },
 });
