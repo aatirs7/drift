@@ -57,7 +57,6 @@
       ],
       "@react-native-community/datetimepicker",
       "expo-web-browser",
-      "expo-notifications",
       "expo-document-picker",
       [
         "expo-image-picker",
