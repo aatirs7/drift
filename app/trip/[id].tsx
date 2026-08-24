@@ -95,7 +95,7 @@ export default function TripDetail() {
             onPress: () =>
               openTripMenu(
                 tripName(trip),
-                () => setPlanning({ kind: 'trip' }),
+                trip.planSupported ? () => setPlanning({ kind: 'trip' }) : null,
                 () => {
                   removeTrip(trip.id);
                   router.back();
@@ -184,14 +184,21 @@ export default function TripDetail() {
               onPress={() => setAdding(true)}
               variant="outline"
             />
-            {/* The container has no gap, so the second pill carries its own. */}
-            <View style={styles.planPill}>
-              <PillButton
-                label="Plan this day"
-                onPress={() => setPlanning({ kind: 'day', date: day })}
-                variant="outline"
-              />
-            </View>
+            {/*
+              Only when the places provider covers this destination. A planner
+              that cannot verify anywhere here can only apologise, and that is
+              known before the button is drawn.
+              The container has no gap, so the second pill carries its own.
+            */}
+            {trip.planSupported ? (
+              <View style={styles.planPill}>
+                <PillButton
+                  label="Plan this day"
+                  onPress={() => setPlanning({ kind: 'day', date: day })}
+                  variant="outline"
+                />
+              </View>
+            ) : null}
           </View>
         )}
 

@@ -40,6 +40,8 @@ export type ApiDocument = {
 
 export type ApiTrip = {
   id: string;
+  /** Whether the places provider covers this destination. Gates the planner. */
+  planSupported?: boolean;
   city: string;
   country: string;
   startDate: DateString;

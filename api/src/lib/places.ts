@@ -72,6 +72,19 @@ export type OpenCheck = {
 
 export type PlacesProvider = {
   /**
+   * Whether this provider can verify venues in a destination at all.
+   *
+   * The planner's entry points are gated on this, so a button that could only
+   * ever return "could not verify places" is never drawn. That is knowable
+   * before the tap, and a control that cannot succeed should not be offered.
+   *
+   * A real provider answers true for anywhere it covers, which in practice is
+   * everywhere. The stub answers from its short table, which is what keeps the
+   * planner honest while no real provider is wired.
+   */
+  supportsDestination(near: string): Promise<boolean>;
+
+  /**
    * Candidates for a free text query in a category, near a destination.
    *
    * `near` is the destination as the trip stores it, for example
@@ -508,6 +521,10 @@ function score(place: StubPlace, query: string): number {
  * the planner then proposes nothing rather than inventing somewhere.
  */
 export const stubPlacesProvider: PlacesProvider = {
+  async supportsDestination(near) {
+    return (STUB_PLACES[cityKey(near)] ?? []).length > 0;
+  },
+
   async searchPlaces(query, category, near) {
     const places = STUB_PLACES[cityKey(near)] ?? [];
     const inCategory = places.filter((place) => place.category === category);

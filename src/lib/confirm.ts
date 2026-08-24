@@ -141,20 +141,31 @@ export function openDocumentMenu(title: string, onRename: () => void, onDelete: 
  * do. Share is listed but disabled, because the row is a signpost rather than
  * a button. It says the feature is coming without pretending it is here.
  */
-export function openTripMenu(name: string, onPlan: () => void, onDelete: () => void) {
+export function openTripMenu(name: string, onPlan: (() => void) | null, onDelete: () => void) {
+  // A null onPlan means the places provider does not cover this destination,
+  // so the row is not drawn at all rather than drawn and disabled. A disabled
+  // row invites a tap and explains nothing.
+  const canPlan = onPlan !== null;
+
   if (Platform.OS === 'ios') {
+    const options = canPlan
+      ? ['Cancel', 'Plan this trip', 'Share (coming soon)', 'Delete Trip']
+      : ['Cancel', 'Share (coming soon)', 'Delete Trip'];
+    const shareIndex = canPlan ? 2 : 1;
+    const deleteIndex = canPlan ? 3 : 2;
+
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title: name,
-        options: ['Cancel', 'Plan this trip', 'Share (coming soon)', 'Delete Trip'],
-        destructiveButtonIndex: 3,
+        options,
+        destructiveButtonIndex: deleteIndex,
         cancelButtonIndex: 0,
-        disabledButtonIndices: [2],
+        disabledButtonIndices: [shareIndex],
         userInterfaceStyle: 'dark',
       },
       (index) => {
-        if (index === 1) onPlan();
-        if (index === 3) confirmDeleteTrip(name, onDelete);
+        if (canPlan && index === 1) onPlan();
+        if (index === deleteIndex) confirmDeleteTrip(name, onDelete);
       }
     );
     return;
@@ -165,7 +176,9 @@ export function openTripMenu(name: string, onPlan: () => void, onDelete: () => v
     // become a chain of questions. Plan is asked first and declining it falls
     // through to the delete confirmation, which is the same order as the real
     // sheet. This path exists for README.md's web QA, not for shipping.
-    if (window.confirm(`${name}\n\nPlan this trip?`)) {
+    if (canPlan && window.confirm(`${name}
+
+Plan this trip?`)) {
       onPlan();
       return;
     }
@@ -175,7 +188,8 @@ export function openTripMenu(name: string, onPlan: () => void, onDelete: () => v
 
   Alert.alert(name, undefined, [
     { text: 'Cancel', style: 'cancel' },
-    { text: 'Plan this trip', onPress: onPlan },
+    ...(canPlan ? [{ text: 'Plan this trip', onPress: onPlan }] : []),
     { text: 'Delete Trip', style: 'destructive', onPress: () => confirmDeleteTrip(name, onDelete) },
   ]);
 }
+

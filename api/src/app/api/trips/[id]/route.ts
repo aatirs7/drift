@@ -6,6 +6,7 @@ import { documents, tripWeather, trips } from '@/db/schema';
 import { ownerId, requireAuth } from '@/lib/auth';
 import { resolvePlace } from '@/lib/geocode';
 import { badRequest, notFound, ok, serverError } from '@/lib/http';
+import { withPlanSupport } from '@/lib/planSupport';
 import { findHeroPhoto } from '@/lib/unsplash';
 import { updateTripSchema } from '@/lib/validation';
 
@@ -30,7 +31,8 @@ export async function GET(request: Request, { params }: Context) {
       with: { items: true, documents: true },
     });
     if (!row) return notFound('Trip');
-    return ok({ trip: row });
+    const [withSupport] = await withPlanSupport([row]);
+    return ok({ trip: withSupport });
   } catch (error) {
     return serverError(error);
   }
@@ -105,7 +107,10 @@ export async function PATCH(request: Request, { params }: Context) {
     }
 
     const [row] = await db.update(trips).set(patch).where(owned(id)).returning();
-    return ok({ trip: row });
+    // The row was found above, so this is defensive rather than expected.
+    if (!row) return notFound('Trip');
+    const [withSupport] = await withPlanSupport([row]);
+    return ok({ trip: withSupport });
   } catch (error) {
     return serverError(error);
   }

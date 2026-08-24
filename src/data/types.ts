@@ -50,6 +50,11 @@ export type Trip = {
   endDate: DateString;
   /** A remote URL from the API, or a bundled asset when offline. */
   hero: ImageSourcePropType;
+  /**
+   * Whether the planner can verify venues here. False hides its entry points
+   * rather than offering a button whose only outcome is an apology.
+   */
+  planSupported?: boolean;
   credit?: HeroCredit;
   /**
    * IANA zone for the destination, for example Asia/Tokyo.

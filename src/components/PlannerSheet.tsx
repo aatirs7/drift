@@ -43,7 +43,16 @@ type Props = {
 export function PlannerSheet({ visible, trip, scope, onClose, onAccept }: Props) {
   const [blocks, setBlocks] = useState<PlanBlock[]>([]);
   const [phase, setPhase] = useState<'streaming' | 'waiting' | 'done' | 'outdated'>('streaming');
-  const [accepted, setAccepted] = useState<Record<string, boolean>>({});
+  /**
+   * Which proposals the user has TAKEN OUT.
+   *
+   * Stored as exceptions rather than selections, so everything the planner
+   * proposes starts accepted and unchecking is the deliberate gesture. This
+   * is a review, not an assembly job, and it also means a proposal that
+   * arrives after the user has already been unchecking is accepted by
+   * default like every other one rather than silently starting excluded.
+   */
+  const [rejected, setRejected] = useState<Record<string, boolean>>({});
   /** Which alternative each proposal is currently showing. 0 is the original. */
   const [swapped, setSwapped] = useState<Record<string, number>>({});
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
@@ -132,7 +141,7 @@ export function PlannerSheet({ visible, trip, scope, onClose, onAccept }: Props)
     }
 
     setBlocks([]);
-    setAccepted({});
+    setRejected({});
     setSwapped({});
     setAnswers({});
     run({ tripId: trip.id, scope }, false);
@@ -148,12 +157,12 @@ export function PlannerSheet({ visible, trip, scope, onClose, onAccept }: Props)
   }
 
   const proposals = blocks.filter((block): block is ProposalBlock => block.t === 'proposal');
-  const count = proposals.filter((block) => accepted[block.id]).length;
+  const count = proposals.filter((block) => !rejected[block.id]).length;
 
   function commit() {
     onAccept(
       proposals
-        .filter((block) => accepted[block.id])
+        .filter((block) => !rejected[block.id])
         .map((block) => {
           const item = asItem(block, swapped[block.id] ?? 0);
           return {
@@ -262,9 +271,9 @@ export function PlannerSheet({ visible, trip, scope, onClose, onAccept }: Props)
                     subtitle={itemSubtitle(item)}
                     meta={block.time ?? undefined}
                     proposed
-                    checked={Boolean(accepted[block.id])}
+                    checked={!rejected[block.id]}
                     onPress={() =>
-                      setAccepted((current) => ({
+                      setRejected((current) => ({
                         ...current,
                         [block.id]: !current[block.id],
                       }))

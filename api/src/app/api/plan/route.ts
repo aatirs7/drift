@@ -84,6 +84,8 @@ export async function POST(request: Request) {
 
     return ndjson(
       planStream({
+        userId: ownerId(),
+        tripId: trip.id,
         trip: {
           city: trip.city,
           country: trip.country,

@@ -285,6 +285,38 @@ export const planQuota = pgTable(
   (table) => [uniqueIndex('plan_quota_user_day_idx').on(table.userId, table.day)]
 );
 
+/**
+ * What one planning session cost.
+ *
+ * Written once per session, after the run, whether it succeeded or not. It
+ * exists because a model choice made without measurement is a guess, and this
+ * workload's cost is dominated by tool call round trips rather than by the
+ * plan itself, which is not obvious from the outside.
+ *
+ * No prompt text and no plan content: this is a meter, not a log.
+ */
+export const planSessions = pgTable(
+  'plan_sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    tripId: text('trip_id').notNull(),
+    model: text('model').notNull(),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    /** Cached reads are billed differently, so they are counted separately. */
+    cacheReadTokens: integer('cache_read_tokens').notNull().default(0),
+    toolCalls: integer('tool_calls').notNull().default(0),
+    turns: integer('turns').notNull().default(0),
+    proposalsForwarded: integer('proposals_forwarded').notNull().default(0),
+    proposalsDropped: integer('proposals_dropped').notNull().default(0),
+    durationMs: integer('duration_ms').notNull().default(0),
+    outcome: text('outcome').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('plan_sessions_user_created_idx').on(table.userId, table.createdAt)]
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   trips: many(trips),
 }));

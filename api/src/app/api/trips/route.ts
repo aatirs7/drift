@@ -6,6 +6,7 @@ import { ownerId, requireAuth } from '@/lib/auth';
 import { badRequest, ok, serverError } from '@/lib/http';
 import { resolvePlace } from '@/lib/geocode';
 import { newId } from '@/lib/ids';
+import { withPlanSupport } from '@/lib/planSupport';
 import { findHeroPhoto } from '@/lib/unsplash';
 import { createTripSchema } from '@/lib/validation';
 
@@ -26,7 +27,10 @@ export async function GET(request: Request) {
         documents: true,
       },
     });
-    return ok({ trips: rows });
+    // The client gates the planner's entry points on this, so it has to
+    // arrive with the trip rather than after a second request. A button that
+    // appears and then disappears is worse than one that never appeared.
+    return ok({ trips: await withPlanSupport(rows) });
   } catch (error) {
     return serverError(error);
   }
@@ -80,7 +84,12 @@ export async function POST(request: Request) {
       })
       .returning();
 
-    return ok({ trip: { ...row, items: [], documents: [] } }, 201);
+    // .returning() is typed as possibly empty even though an insert that did
+    // not throw always produced a row.
+    if (!row) return serverError(new Error('insert returned no row'));
+    const created = { ...row, items: [], documents: [] };
+    const [withSupport] = await withPlanSupport([created]);
+    return ok({ trip: withSupport }, 201);
   } catch (error) {
     return serverError(error);
   }

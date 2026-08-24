@@ -144,6 +144,9 @@ function toCached(candidate: PlaceCandidate): CachedPlace {
  */
 export function withCache(provider: PlacesProvider): PlacesProvider {
   return {
+    // Not cached. It is a table lookup on the stub and a coverage question on
+    // a real provider, and it gates a button that must never be wrong.
+    supportsDestination: (near) => provider.supportsDestination(near),
     searchPlaces: (query, category, near) =>
       cachedSearchPlaces(provider, near, category, query),
     // Opening hours for a specific date and travel times are not cached. They
