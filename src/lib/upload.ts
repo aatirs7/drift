@@ -18,12 +18,9 @@ import { requestUploadUrl } from './api';
  * under Metro. A signed URL needs no SDK at all: it is an ordinary PUT, which
  * expo-file-system can stream straight from disk with progress.
  *
- * The uploaded blob is public, at a path carrying a server generated id. That
- * is a real tradeoff worth stating plainly: anyone holding the URL can read
- * the file, and the URL is unguessable but not secret. It is public because
- * the preview hands the URL to the system browser, which cannot send an
- * Authorization header. When Clerk lands and the API can identify a user, this
- * should move to private storage with short lived signed read URLs.
+ * The store is private. The URL recorded on the row is an identifier, not a
+ * readable link: opening a document goes through the API, which issues a five
+ * minute signed read. See src/lib/documents.ts.
  */
 
 /** 20 MB, matching MAX_DOCUMENT_BYTES on the server. */

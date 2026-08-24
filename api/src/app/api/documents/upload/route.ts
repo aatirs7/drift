@@ -28,6 +28,11 @@ export const dynamic = 'force-dynamic';
  * the size limit itself. A client that ignores its own checks still cannot
  * upload a 300 MB video, and the URL is useless for anything but this one
  * pathname.
+ *
+ * The store is private, so the URL this returns as `fileUrl` is not readable
+ * on its own. Reading a document goes through /documents/{id}/link and
+ * /documents/{id}/file, which is what keeps an attachment from being world
+ * readable to anyone who learns its URL.
  */
 
 /** Long enough for a large file on hotel wifi, short enough to be worth little. */
@@ -70,7 +75,7 @@ export async function POST(request: Request) {
     const { presignedUrl } = await presignUrl(token, {
       operation: 'put',
       pathname,
-      access: 'public',
+      access: 'private',
       allowedContentTypes: [...DOCUMENT_MIME_TYPES],
       maximumSizeInBytes: MAX_DOCUMENT_BYTES,
       // Off, because the pathname already carries an unguessable id and a
@@ -80,7 +85,9 @@ export async function POST(request: Request) {
       validUntil,
     });
 
-    // The object's own URL is the signed URL without its signature. The client
+    // The object's own URL is the signed URL without its signature. It is not
+    // readable on its own, because the store is private: it is an identifier
+    // that /documents/{id}/file later turns into a signed read. The client
     // still prefers whatever the PUT reports back, and falls back to this.
     const fileUrl = presignedUrl.split('?')[0] ?? presignedUrl;
 

@@ -112,6 +112,8 @@ health:
 | PATCH DELETE | `/items/{id}` | |
 | GET POST | `/trips/{id}/documents` | |
 | POST | `/documents/upload` | presigned URL for one attachment, see Documents |
+| GET | `/documents/{id}/link` | a five minute URL the system browser can open |
+| GET | `/documents/{id}/file` | token in the query string, redirects to a signed read |
 | GET | `/weather?tripId=` | cached daily forecast, empty outside the 10 day window |
 | GET | `/photos?city=&country=` | hero preview for the creation flow, no download ping |
 | PATCH DELETE | `/documents/{id}` | |
@@ -158,10 +160,25 @@ Presigned rather than the Blob SDK's own client upload flow, because that needs
 `node:crypto`. It does not bundle under Metro. A signed URL is just a URL, and
 `expo-file-system` streams the file to it from disk with progress.
 
-Uploaded files are public at an unguessable path. That is a real tradeoff:
-anyone holding the URL can read the file. It is public because the preview
-hands the URL to the system browser, which cannot send an Authorization header.
-When Clerk lands, this should become private storage with signed read URLs.
+The store is private, and nothing about a document is readable from a URL
+alone. Opening one is two short lived steps:
+
+1. The app calls `GET /documents/{id}/link` with its usual bearer token and
+   gets back a URL to `/documents/{id}/file` carrying a signed token, good for
+   five minutes.
+2. The browser opens that URL. The `/file` route checks the token, then
+   redirects to a five minute signed read of the private blob.
+
+The token exists because the system browser cannot send an Authorization
+header, which is the hole that public blob storage would otherwise paper over.
+It names one document, expires in five minutes, and is signed with the API key,
+so it cannot be forged or edited into a token for a different document. Every
+failure on `/file` is the same 404, so probing it reveals nothing.
+
+This is not per user auth and does not pretend to be. It is what stops an
+attachment being world readable to anyone who learns its URL, so a leaked link
+is worth five minutes and one file rather than permanent access to a passport
+scan.
 
 Preview is `expo-web-browser`, which on iOS is SFSafariViewController: native
 PDF and image rendering with the system's own share button. The intended

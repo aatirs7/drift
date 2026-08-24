@@ -216,6 +216,17 @@ export function renameDocument(id: string, title: string): Promise<{ document: A
   });
 }
 
+/**
+ * A short lived URL the system browser can open for one document.
+ *
+ * Documents live in a private blob store, so their stored URL is not readable
+ * on its own. This asks, with our normal auth, for a five minute link that
+ * carries its own signed token, because the browser cannot send a header.
+ */
+export function documentLink(id: string): Promise<{ url: string; expiresInMs: number }> {
+  return request(`/api/documents/${id}/link`);
+}
+
 /** Deletes the row and, server side, the blob behind it. */
 export function deleteDocument(id: string): Promise<{ deleted: string }> {
   return request(`/api/documents/${id}`, { method: 'DELETE' });
