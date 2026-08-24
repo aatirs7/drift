@@ -4,7 +4,7 @@ import { db } from '@/db/client';
 import { tripItems, trips } from '@/db/schema';
 import { ownerId, requireAuth } from '@/lib/auth';
 import { badRequest, notFound, ok, serverError } from '@/lib/http';
-import { updateItemSchema } from '@/lib/validation';
+import { offendingTransitField, updateItemSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,6 +42,15 @@ export async function PATCH(request: Request, { params }: Context) {
 
     if (body.date && (body.date < existing.trip.startDate || body.date > existing.trip.endDate)) {
       return badRequest(new Error('date falls outside the trip range'));
+    }
+
+    // Meta may arrive without a type, in which case the type to check against
+    // is the one already stored. Changing a flight to a hotel and leaving its
+    // flight number behind is the case this catches.
+    const type = body.type ?? existing.type;
+    const offending = offendingTransitField(type, body.meta);
+    if (offending) {
+      return badRequest(new Error(`${offending} belongs to a flight or a train, not a ${type}`));
     }
 
     const [row] = await db.update(tripItems).set(body).where(ownedItem(id)).returning();

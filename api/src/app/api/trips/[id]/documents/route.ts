@@ -62,6 +62,8 @@ export async function POST(request: Request, { params }: Context) {
         title: body.title,
         subtitle: body.subtitle ?? '',
         fileUrl: body.fileUrl ?? null,
+        fileType: body.fileType ?? null,
+        fileSize: body.fileSize ?? null,
       })
       .returning();
 

@@ -4,6 +4,7 @@ import { db } from '@/db/client';
 import { trips, users } from '@/db/schema';
 import { ownerId, requireAuth } from '@/lib/auth';
 import { badRequest, ok, serverError } from '@/lib/http';
+import { resolvePlace } from '@/lib/geocode';
 import { newId } from '@/lib/ids';
 import { findHeroPhoto } from '@/lib/unsplash';
 import { createTripSchema } from '@/lib/validation';
@@ -50,7 +51,14 @@ export async function POST(request: Request) {
     // A caller supplied URL wins and is marked custom, so the Unsplash fetch
     // never overwrites a photo the user chose.
     const custom = body.heroImageUrl;
-    const photo = custom ? null : await findHeroPhoto(body.city, body.country);
+
+    // Both lookups hit unrelated services and neither can fail the request, so
+    // they run together rather than one after the other. This is the only
+    // moment a trip's timezone and coordinate are ever resolved.
+    const [photo, place] = await Promise.all([
+      custom ? Promise.resolve(null) : findHeroPhoto(body.city, body.country),
+      resolvePlace(body.city, body.country),
+    ]);
 
     const [row] = await db
       .insert(trips)
@@ -61,6 +69,9 @@ export async function POST(request: Request) {
         country: body.country,
         startDate: body.startDate,
         endDate: body.endDate,
+        timezone: place?.timezone ?? null,
+        latitude: place?.latitude ?? null,
+        longitude: place?.longitude ?? null,
         heroImageUrl: custom ?? photo?.imageUrl ?? null,
         heroPhotoId: photo?.photoId ?? null,
         heroAuthorName: photo?.authorName ?? null,

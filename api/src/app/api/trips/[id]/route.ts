@@ -1,8 +1,10 @@
+import { del } from '@vercel/blob';
 import { and, eq } from 'drizzle-orm';
 
 import { db } from '@/db/client';
-import { trips } from '@/db/schema';
+import { documents, tripWeather, trips } from '@/db/schema';
 import { ownerId, requireAuth } from '@/lib/auth';
+import { resolvePlace } from '@/lib/geocode';
 import { badRequest, notFound, ok, serverError } from '@/lib/http';
 import { findHeroPhoto } from '@/lib/unsplash';
 import { updateTripSchema } from '@/lib/validation';
@@ -57,6 +59,25 @@ export async function PATCH(request: Request, { params }: Context) {
     if (body.startDate !== undefined) patch.startDate = body.startDate;
     if (body.endDate !== undefined) patch.endDate = body.endDate;
 
+    // Moving the destination invalidates both facts geocoded from it. Leaving
+    // them would schedule a Tokyo trip's notifications on Lisbon time and show
+    // it Lisbon's weather, which is worse than having neither.
+    const moved =
+      (body.city !== undefined && body.city !== existing.city) ||
+      (body.country !== undefined && body.country !== existing.country);
+
+    if (moved) {
+      const place = await resolvePlace(
+        patch.city ?? existing.city,
+        patch.country ?? existing.country
+      );
+      patch.timezone = place?.timezone ?? null;
+      patch.latitude = place?.latitude ?? null;
+      patch.longitude = place?.longitude ?? null;
+      // The cache is keyed by trip, not by coordinate, so it has to go too.
+      await db.delete(tripWeather).where(eq(tripWeather.tripId, id));
+    }
+
     if (body.heroImageUrl !== undefined) {
       if (body.heroImageUrl === null) {
         // Clearing a custom photo hands the slot back to the fetcher.
@@ -97,9 +118,27 @@ export async function DELETE(request: Request, { params }: Context) {
   const { id } = await params;
 
   try {
-    // Items and documents go with it via onDelete cascade.
+    // Read the attachments before the cascade removes the rows that point at
+    // them. After the delete there is nothing left to say which blobs were
+    // this trip's, and they would sit in the store forever.
+    const attached = await db.query.documents.findMany({
+      where: eq(documents.tripId, id),
+      columns: { fileUrl: true },
+    });
+
+    // Items, documents and cached weather go with it via onDelete cascade.
     const [row] = await db.delete(trips).where(owned(id)).returning({ id: trips.id });
     if (!row) return notFound('Trip');
+
+    const urls = attached.map((doc) => doc.fileUrl).filter((url): url is string => Boolean(url));
+    if (urls.length > 0) {
+      // Not awaited, for the same reason as a single document delete: a
+      // leftover blob is cheaper than a trip the user cannot remove.
+      void del(urls).catch((error: unknown) => {
+        console.error('[drift-api] blob delete failed for trip', id, error);
+      });
+    }
+
     return ok({ deleted: row.id });
   } catch (error) {
     return serverError(error);

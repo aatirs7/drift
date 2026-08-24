@@ -73,6 +73,8 @@ export async function POST(request: Request, { params }: Context) {
         title: body.title,
         subtitle: body.subtitle ?? '',
         sortOrder: body.sortOrder ?? 0,
+        meta: body.meta ?? null,
+        placeId: body.placeId ?? null,
       })
       .returning();
 

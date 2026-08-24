@@ -3,16 +3,32 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
+  real,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from 'drizzle-orm/pg-core';
 
 // Derived and never stored: trip status (past, current, upcoming), day counts,
 // countdowns. Those come from the dates below, in the client and in
 // src/lib/trips.ts on the mobile side.
+//
+// THE TIMEZONE RULE
+//
+// Every item time and date in Drift is destination-local and stored naive. No
+// timezone conversion is ever applied to a stored or displayed value. "15:19"
+// on a Kyoto trip means 15:19 in Kyoto, whether it is read in Kyoto, in
+// Virginia, or in the air between them.
+//
+// `trips.timezone` exists only so the app can work out when a destination-local
+// wall clock time falls in real time, which scheduling a notification or a Live
+// Activity needs and displaying a time never does. Using it to convert anything
+// on its way to the screen is a bug, and it is the specific bug this comment
+// exists to prevent.
 
 export const itemTypeEnum = pgEnum('item_type', [
   'flight',
@@ -22,6 +38,35 @@ export const itemTypeEnum = pgEnum('item_type', [
   'activity',
   'other',
 ]);
+
+/**
+ * The structured fields an item may carry, on top of its title and subtitle.
+ *
+ * Every field is optional: a structured item is an item the user chose to tell
+ * us more about, never a form they are forced to fill in. Times here are
+ * destination-local and naive, per THE TIMEZONE RULE above.
+ */
+export type ItemMeta = {
+  /** Transit only. Origin and destination, for example CPH and KIX. */
+  from?: string;
+  to?: string;
+  /** Transit only. Flight or service number, for example SK983. */
+  code?: string;
+  /**
+   * Transit only. Departure and arrival.
+   *
+   * `depTime` is distinct from the item's `time`, which is only what the
+   * itinerary sorts and displays by. They are usually equal, and the
+   * departure notification deliberately reads this one, because an item whose
+   * `time` was set to a check in reminder still departs when it departs.
+   */
+  depTime?: string;
+  arrTime?: string;
+  /** Anything with a place. What Maps handoff opens. */
+  address?: string;
+  /** Booking reference, shown as is. */
+  confirmation?: string;
+};
 
 export const users = pgTable('users', {
   // Clerk user id once Clerk lands. Until then, a single seeded owner.
@@ -42,6 +87,17 @@ export const trips = pgTable(
     // end, matching how the mobile app compares them.
     startDate: date('start_date', { mode: 'string' }).notNull(),
     endDate: date('end_date', { mode: 'string' }).notNull(),
+
+    // IANA zone for the destination, for example Asia/Tokyo. Resolved once at
+    // creation and never recomputed, because a trip's destination does not
+    // move. Read THE TIMEZONE RULE above before using this for anything.
+    // Nullable because geocoding can fail, and a trip without a zone is still a
+    // valid trip: it just falls back to device local for scheduling.
+    timezone: text('timezone'),
+    // Resolved in the same geocode as the timezone, and used only by the
+    // weather forecast. Storing them means the forecast never has to geocode.
+    latitude: real('latitude'),
+    longitude: real('longitude'),
 
     heroImageUrl: text('hero_image_url'),
     // Unsplash requires the photographer and Unsplash both be credited and
@@ -73,6 +129,24 @@ export const tripItems = pgTable(
     title: text('title').notNull(),
     subtitle: text('subtitle').notNull().default(''),
     sortOrder: integer('sort_order').notNull().default(0),
+
+    // The structured half of an item. `subtitle` stays the free text line a
+    // user can always fall back to, and this carries the fields the app can
+    // actually reason about: a departure time to schedule against, an origin
+    // and destination to render as "CPH > KIX", an address to hand to Maps.
+    //
+    // One jsonb column rather than a column per field because the useful
+    // fields differ per type and most are absent on most rows. What may go in
+    // it is not open ended: itemMetaSchema in src/lib/validation.ts is the
+    // authority, and it rejects unknown keys and fields that do not belong to
+    // the item's type.
+    //
+    // Every time in here is destination-local and naive, exactly like `time`.
+    meta: jsonb('meta').$type<ItemMeta>(),
+    // From the planner, later. Present now so Maps handoff has somewhere to
+    // read a real place from instead of guessing at an address string.
+    placeId: text('place_id'),
+
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('trip_items_trip_date_idx').on(table.tripId, table.date, table.time)]
@@ -87,10 +161,42 @@ export const documents = pgTable(
       .references(() => trips.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
     subtitle: text('subtitle').notNull().default(''),
+    // The blob URL. Null only for a row that predates attachments.
     fileUrl: text('file_url'),
+    // Mime type and byte size, both as reported by the upload. They are what
+    // lets the row say "PDF, 2.4 MB" without fetching the file, and the mime
+    // type is what the preview hands to the system viewer.
+    fileType: text('file_type'),
+    fileSize: integer('file_size'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('documents_trip_idx').on(table.tripId)]
+);
+
+/**
+ * Cached daily forecast, one row per trip per day.
+ *
+ * Cached because a forecast is the same for every reader and changes slowly,
+ * while Open-Meteo is a courtesy of a free tier. `fetchedAt` drives a six hour
+ * staleness check; rows are replaced in place rather than accumulating.
+ *
+ * Temperature is always Celsius here. Fahrenheit is a display concern and is
+ * converted on the device from its own locale, never stored.
+ */
+export const tripWeather = pgTable(
+  'trip_weather',
+  {
+    id: text('id').primaryKey(),
+    tripId: text('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    date: date('date', { mode: 'string' }).notNull(),
+    tempC: real('temp_c').notNull(),
+    /** WMO weather interpretation code, as returned by Open-Meteo. */
+    code: integer('code').notNull(),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('trip_weather_trip_date_idx').on(table.tripId, table.date)]
 );
 
 export const usersRelations = relations(users, ({ many }) => ({
@@ -101,6 +207,11 @@ export const tripsRelations = relations(trips, ({ one, many }) => ({
   user: one(users, { fields: [trips.userId], references: [users.id] }),
   items: many(tripItems),
   documents: many(documents),
+  weather: many(tripWeather),
+}));
+
+export const tripWeatherRelations = relations(tripWeather, ({ one }) => ({
+  trip: one(trips, { fields: [tripWeather.tripId], references: [trips.id] }),
 }));
 
 export const tripItemsRelations = relations(tripItems, ({ one }) => ({
@@ -117,3 +228,5 @@ export type TripItem = typeof tripItems.$inferSelect;
 export type NewTripItem = typeof tripItems.$inferInsert;
 export type Document = typeof documents.$inferSelect;
 export type NewDocument = typeof documents.$inferInsert;
+export type TripWeather = typeof tripWeather.$inferSelect;
+export type NewTripWeather = typeof tripWeather.$inferInsert;
