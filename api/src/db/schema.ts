@@ -212,6 +212,79 @@ export const tripWeather = pgTable(
   (table) => [uniqueIndex('trip_weather_trip_date_idx').on(table.tripId, table.date)]
 );
 
+/**
+ * Cached place searches, one row per destination per category.
+ *
+ * Same shape as trip_weather above: a unique index on the natural key, a
+ * fetchedAt for staleness, and rows replaced in place rather than piling up.
+ * Postgres rather than unstable_cache because this one has to survive a
+ * deploy: a places provider is metered per call, and a redeploy that emptied
+ * the cache would quietly re-buy every search the app had already paid for.
+ *
+ * The key is deliberately (destination, category) and not the query text. The
+ * pool of good food places in Kyoto is what repeats between sessions, while
+ * the exact wording the model reaches for does not, and keying on the wording
+ * would give a cache that almost never hits.
+ *
+ * `results` holds what the provider returned, and the placeId is the only
+ * field in it the app treats as durable. Google's terms permit storing the id
+ * and restrict most of the rest, so when a real provider is chosen, check its
+ * terms and trim this payload to what they allow. The cache is a cost device:
+ * it can hold less and still work.
+ */
+export const placeSearchCache = pgTable(
+  'place_search_cache',
+  {
+    id: text('id').primaryKey(),
+    /** As the trip stores it, for example "Kyoto, Japan". Folded lowercase. */
+    destination: text('destination').notNull(),
+    /** A PlaceCategory. See src/lib/places.ts. */
+    category: text('category').notNull(),
+    results: jsonb('results').$type<CachedPlace[]>().notNull(),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('place_search_cache_dest_category_idx').on(table.destination, table.category),
+  ]
+);
+
+/** One cached candidate. Mirrors PlaceCandidate in src/lib/places.ts. */
+export type CachedPlace = {
+  placeId: string;
+  name: string;
+  address: string;
+  category: string;
+  rating: number | null;
+  hours: string | null;
+};
+
+/**
+ * Planning sessions started, per owner per day.
+ *
+ * A planning session is one model conversation plus 15 to 30 tool calls, so it
+ * is the most expensive thing a tap can start in this app. Ten a day.
+ *
+ * `userId` is `ownerId()`, which today returns one constant for everybody, so
+ * today this is a single global bucket. Keying it on the owner anyway is what
+ * makes it per user for free the moment Clerk lands, with no migration and no
+ * second look at this table. No foreign key, because the bucket should not
+ * disappear when a user row does.
+ *
+ * The day is the destination's date where that matters least, so it is plain
+ * UTC: a quota window is about spend, not about a traveller's wall clock.
+ */
+export const planQuota = pgTable(
+  'plan_quota',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    sessions: integer('sessions').notNull().default(0),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('plan_quota_user_day_idx').on(table.userId, table.day)]
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   trips: many(trips),
 }));
@@ -243,3 +316,7 @@ export type Document = typeof documents.$inferSelect;
 export type NewDocument = typeof documents.$inferInsert;
 export type TripWeather = typeof tripWeather.$inferSelect;
 export type NewTripWeather = typeof tripWeather.$inferInsert;
+export type PlaceSearchCache = typeof placeSearchCache.$inferSelect;
+export type NewPlaceSearchCache = typeof placeSearchCache.$inferInsert;
+export type PlanQuota = typeof planQuota.$inferSelect;
+export type NewPlanQuota = typeof planQuota.$inferInsert;
