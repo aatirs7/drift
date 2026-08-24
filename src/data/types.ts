@@ -14,14 +14,25 @@ export type DateString = string;
 /** Times are plain 24 hour HH:MM. */
 export type TimeString = string;
 
+/**
+ * Unsplash requires the photographer and Unsplash to be credited and linked
+ * wherever the photo appears. Present only for fetched photos, absent for
+ * bundled ones.
+ */
+export type HeroCredit = {
+  authorName: string;
+  authorUrl: string;
+};
+
 export type Trip = {
   id: string;
   city: string;
   country: string;
   startDate: DateString;
   endDate: DateString;
-  /** Phase 1 uses a bundled asset. Phase 2 swaps this for a remote URL. */
+  /** A remote URL from the API, or a bundled asset when offline. */
   hero: ImageSourcePropType;
+  credit?: HeroCredit;
 };
 
 export type TripItem = {

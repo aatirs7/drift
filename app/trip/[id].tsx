@@ -6,12 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CalendarStrip } from '@/components/CalendarStrip';
 import { HeaderBar } from '@/components/HeaderBar';
+import { HeroCreditLine } from '@/components/HeroCreditLine';
 import { HeroPhoto } from '@/components/HeroPhoto';
 import { ListRow } from '@/components/ListRow';
 import { SectionLabel } from '@/components/SectionLabel';
 import { StackedDate } from '@/components/StackedDate';
 import { Countdown, DayTicks } from '@/components/TripProgress';
-import { TODAY, TRIPS, TRIP_DOCUMENTS, TRIP_ITEMS } from '@/data/seed';
+import { useTrips } from '@/data/store';
 import { DocumentIcon, iconForType } from '@/lib/icons';
 import {
   dayOfTrip,
@@ -31,14 +32,14 @@ export default function TripDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { trips, items: allItems, documents: allDocuments, today } = useTrips();
 
-  const trip = TRIPS.find((candidate) => candidate.id === id);
+  const trip = trips.find((candidate) => candidate.id === id);
 
   // Default to today when the trip is in progress, otherwise its first day.
-  const status = trip ? tripStatus(trip, TODAY) : 'upcoming';
-  const [selected, setSelected] = useState(() =>
-    trip ? (status === 'current' ? TODAY : trip.startDate) : TODAY
-  );
+  const status = trip ? tripStatus(trip, today) : 'upcoming';
+  const [selected, setSelected] = useState<string | null>(null);
+  const day = selected ?? (trip ? (status === 'current' ? today : trip.startDate) : today);
 
   if (!trip) {
     return (
@@ -51,8 +52,8 @@ export default function TripDetail() {
     );
   }
 
-  const items = itemsForDate(TRIP_ITEMS, trip.id, selected);
-  const documents = TRIP_DOCUMENTS.filter((doc) => doc.tripId === trip.id);
+  const items = itemsForDate(allItems, trip.id, day);
+  const documents = allDocuments.filter((doc) => doc.tripId === trip.id);
 
   return (
     <View style={styles.screen}>
@@ -72,17 +73,19 @@ export default function TripDetail() {
           <View style={styles.head}>
             <View style={styles.headRow}>
               <Text style={t('microLabel')}>{formatRangeLabel(trip)}</Text>
-              <StackedDate lines={stackedDate(TODAY, status)} />
+              <StackedDate lines={stackedDate(today, status)} />
             </View>
             <Text style={t('heroTitle')}>{tripName(trip)}</Text>
           </View>
         </HeroPhoto>
 
+        <HeroCreditLine credit={trip.credit} />
+
         <View style={styles.progress}>
           {status === 'current' ? (
-            <DayTicks day={dayOfTrip(trip, TODAY)} total={tripLengthDays(trip)} />
+            <DayTicks day={dayOfTrip(trip, today)} total={tripLengthDays(trip)} />
           ) : status === 'upcoming' ? (
-            <Countdown days={daysToDeparture(trip, TODAY)} />
+            <Countdown days={daysToDeparture(trip, today)} />
           ) : null}
         </View>
 
@@ -90,7 +93,7 @@ export default function TripDetail() {
           <CalendarStrip
             rangeStart={trip.startDate}
             rangeEnd={trip.endDate}
-            selected={selected}
+            selected={day}
             onSelect={setSelected}
           />
         </View>

@@ -15,5 +15,10 @@ Hard rules, in order of how easily they are broken:
 4. Trip status, day counts and countdowns are derived from dates in
    `src/lib/trips.ts`. Never store them.
 5. Zero Vercel crons in this project, in any phase.
+6. `UNSPLASH_ACCESS_KEY` is server side only. Anything in an `EXPO_PUBLIC_`
+   variable is inlined into the app bundle and is therefore public.
+7. The Unsplash hotlink, download ping and credit line are required by the API
+   guidelines, not optional polish. Removing any of them risks production
+   access.
 
 See README.md for the rest.

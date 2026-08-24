@@ -2,6 +2,7 @@
   "expo": {
     "name": "Drift",
     "slug": "drift",
+    "owner": "aatirs7",
     "scheme": "drift",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,7 +14,7 @@
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.drift.app",
+      "bundleIdentifier": "com.elysiumventures.drift",
       "buildNumber": "1",
       "requireFullScreen": true,
       "infoPlist": {
@@ -22,7 +23,7 @@
       }
     },
     "android": {
-      "package": "com.drift.app",
+      "package": "com.elysiumventures.drift",
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#0A0A0B",

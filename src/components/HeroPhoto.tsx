@@ -6,6 +6,7 @@ import type { ImageSourcePropType } from 'react-native';
 
 import { colors } from '@/theme/colors';
 import {
+  PHOTO_SCRIM,
   TOP_SCRIM_ALPHA,
   easedGradientColors,
   easedGradientLocations,
@@ -48,6 +49,9 @@ export function HeroPhoto({ source, heightRatio, children }: Props) {
         cachePolicy="memory-disk"
       />
 
+      {/* Pulls any photo into the app's dark register. See PHOTO_SCRIM. */}
+      <View style={styles.photoScrim} />
+
       {/* Keeps the wordmark and header pill legible on bright photos. */}
       <LinearGradient
         colors={easedScrim(TOP_SCRIM_ALPHA)}
@@ -55,7 +59,6 @@ export function HeroPhoto({ source, heightRatio, children }: Props) {
         start={{ x: 0.5, y: 1 }}
         end={{ x: 0.5, y: 0 }}
         style={[styles.scrim, { height: scrimHeight }]}
-        pointerEvents="none"
       />
 
       <LinearGradient
@@ -64,7 +67,6 @@ export function HeroPhoto({ source, heightRatio, children }: Props) {
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={[styles.fade, { height: fadeHeight }]}
-        pointerEvents="none"
       />
 
       {children ? <View style={styles.content}>{children}</View> : null}
@@ -78,13 +80,25 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
     width: '100%',
   },
+  photoScrim: {
+    // Purely decorative overlays must not swallow touches.
+    pointerEvents: 'none',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: PHOTO_SCRIM,
+  },
   scrim: {
+    pointerEvents: 'none',
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
   },
   fade: {
+    pointerEvents: 'none',
     position: 'absolute',
     bottom: 0,
     left: 0,

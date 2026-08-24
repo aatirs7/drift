@@ -44,9 +44,62 @@ either after changing a source or a mapping. `npm run logo` also writes
 `assets/brand/qa-sheet.png`, an ignored file showing the glyph over light and
 dark checkerboards plus a magnified small render.
 
+## The API
+
+Next.js on Vercel, Neon Postgres, Drizzle. Lives in `api/`, deployed as its own
+Vercel project from that subdirectory.
+
+Production: <https://drift-api-cyan.vercel.app>
+
+```
+cd api
+npm install
+cp .env.example .env.local   # fill in, or `vercel env pull .env.local`
+npm run dev                  # port 3000
+npm run db:push              # apply the schema
+npm run db:seed              # reset to the known trips, fetches heroes
+npm run db:studio            # browse the data
+```
+
+Routes, all under `/api` and all requiring `Authorization: Bearer <key>` except
+health:
+
+| Method | Path | |
+| --- | --- | --- |
+| GET | `/health` | unauthenticated, checks the database |
+| GET POST | `/trips` | list with items and documents, create |
+| GET PATCH DELETE | `/trips/{id}` | items and documents cascade on delete |
+| GET POST | `/trips/{id}/items` | date is validated against the trip range |
+| PATCH DELETE | `/items/{id}` | |
+| GET POST | `/trips/{id}/documents` | |
+| PATCH DELETE | `/documents/{id}` | |
+
+### Auth
+
+Clerk is deferred. The API is gated by a shared bearer token and every row
+belongs to one seeded owner. The token ships inside the app bundle, so it is
+extractable from any build. It exists to keep the database from being world
+writable, nothing more. Do not put anything sensitive behind it. See
+`api/src/lib/auth.ts` and `src/lib/api.ts`.
+
+### Hero photos
+
+New trips get a photo from Unsplash, cached on the trip row so a destination is
+fetched once. Three Unsplash rules are load bearing and must not be dropped,
+because production rate limits depend on them: hotlink the original URL, ping
+the download endpoint when a photo is used, and show the photographer and
+Unsplash credited and linked. `HeroCreditLine` is that credit, not decoration.
+
+Fetched photos are not curated, so `PHOTO_SCRIM` in `src/theme/gradient.ts`
+darkens every hero into the app's register. Without it a bright daytime result
+wrecks the look and bleeds colour into the frosted header pill.
+
+The bundled photos in `assets/heroes` remain as an offline fallback.
+
 ## Layout
 
 ```
+api/                 Next.js API, its own package and deployment
 app/                 routes (expo-router)
   index.tsx          home, or the empty state when there are no trips
   trip/[id].tsx      trip detail
@@ -54,8 +107,12 @@ app/                 routes (expo-router)
 src/theme/           colors, type scale, layout constants, the easing gradient
 src/components/      shared UI, see below
 src/lib/             derived trip state, date helpers, icon mapping, the lock
-src/data/            seed data and the types that mirror the Phase 2 schema
+src/data/            store (API with bundled fallback), seed data, types
 ```
+
+`useTrips()` in `src/data/store.ts` is the single data entry point. It reads
+from the API and falls back to the bundled seed when the API is unreachable or
+unconfigured, so the app still shows an itinerary offline.
 
 Three primitives are shared by every screen and must not be forked per screen:
 `HeroPhoto`, `ListRow`, `SectionLabel`.
@@ -75,9 +132,10 @@ brings back the seam the technique exists to remove.
 
 ## Phases
 
-1. UI on seed data. Current.
-2. Next.js API routes on Vercel, Neon Postgres, Drizzle, Clerk auth. No crons.
-3. Document attachments.
+1. UI on seed data. Done.
+2. Next.js API on Vercel, Neon Postgres, Drizzle, Unsplash heroes. Done, except
+   Clerk, which is deferred (see Auth below).
+3. Document attachments, add trip and add item sheets.
 
 ## TestFlight
 

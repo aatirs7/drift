@@ -18,6 +18,18 @@ export function parseDate(date: DateString): Date {
   return new Date(y, m - 1, d);
 }
 
+/**
+ * Today in the device's local timezone, as YYYY-MM-DD.
+ *
+ * Set PINNED_TODAY to reproduce a specific day, which is how the reference
+ * screenshots were taken. Leave it null in shipped builds.
+ */
+export const PINNED_TODAY: DateString | null = null;
+
+export function todayString(): DateString {
+  return PINNED_TODAY ?? toDateString(new Date());
+}
+
 export function toDateString(date: Date): DateString {
   const m = `${date.getMonth() + 1}`.padStart(2, '0');
   const d = `${date.getDate()}`.padStart(2, '0');

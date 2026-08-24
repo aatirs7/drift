@@ -29,8 +29,8 @@ export function HeaderBar({ wordmark, onBack, actions }: Props) {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.bar, { paddingTop: insets.top }]} pointerEvents="box-none">
-      <View style={styles.inner} pointerEvents="box-none">
+    <View style={[styles.bar, { paddingTop: insets.top, pointerEvents: 'box-none' }]}>
+      <View style={[styles.inner, { pointerEvents: 'box-none' }]}>
         {onBack ? (
           <Pressable
             onPress={onBack}

@@ -1,7 +1,15 @@
+import type { ImageSourcePropType } from 'react-native';
+
 import type { DateString, Trip, TripDocument, TripItem } from './types';
 
-// Phase 1 runs on a pinned date so screenshots are reproducible and match the
-// reference images. Swap this for a live date when the backend lands.
+// The bundled fallback dataset.
+//
+// The API is the source of truth. These rows stay in the bundle so the app
+// still shows an itinerary offline, and so the UI is demoable before the API
+// is configured. See src/data/store.ts.
+//
+// TODAY is retained only for reproducing the reference screenshots. Live code
+// uses todayString() from src/lib/dates.ts.
 export const TODAY: DateString = '2026-09-15';
 
 const heroes = {
@@ -88,6 +96,15 @@ export const TRIP_DOCUMENTS: TripDocument[] = [
   { id: 'd2', tripId: 'kyoto', title: 'Train reservations', subtitle: 'JR West, 4 legs' },
   { id: 'd3', tripId: 'tromso', title: 'Hotel confirmation', subtitle: 'Clarion The Edge, Nov 3-9' },
 ];
+
+/**
+ * Bundled photos used when a trip from the API has no fetched hero, keyed by
+ * the seed trip ids. Any other id falls through to `default`.
+ */
+export const HERO_FALLBACKS: Record<string, ImageSourcePropType | undefined> = heroes;
+
+/** Used when a trip has neither a fetched photo nor a bundled one. */
+export const DEFAULT_HERO: ImageSourcePropType = heroes.kyoto;
 
 /** Flip the home screen to the empty state (Images 1 to 3) by using this. */
 export const SEED_EMPTY: Trip[] = [];

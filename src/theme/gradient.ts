@@ -30,3 +30,13 @@ export const easedGradientLocations = positions as unknown as Locations;
 
 /** Top scrim alpha, keeps the wordmark and pill legible on bright photos. */
 export const TOP_SCRIM_ALPHA = 0.35;
+
+/**
+ * Flat darkening laid over every hero photo.
+ *
+ * The design assumes moody, dark leaning imagery. Fetched photos are not
+ * curated and a bright daytime shot otherwise wrecks the register and bleeds
+ * colour into the frosted header pill. This pulls any photo down into range,
+ * so the look does not depend on getting lucky with a search result.
+ */
+export const PHOTO_SCRIM = `rgba(${BG_RGB},0.32)`;

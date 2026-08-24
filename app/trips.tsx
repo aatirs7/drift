@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeaderBar } from '@/components/HeaderBar';
 import { ListRow } from '@/components/ListRow';
-import { TODAY, TRIPS } from '@/data/seed';
+import { useTrips } from '@/data/store';
 import { formatTripRange, pastTrips, tripName, upcomingTrips } from '@/lib/trips';
 import { colors } from '@/theme/colors';
 import { HEADER_HEIGHT, SCREEN_PAD } from '@/theme/layout';
@@ -15,9 +15,10 @@ export default function AllTrips() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { filter } = useLocalSearchParams<{ filter?: string }>();
+  const { trips: allTrips, today } = useTrips();
 
   const past = filter === 'past';
-  const trips = past ? pastTrips(TRIPS, TODAY) : upcomingTrips(TRIPS, TODAY);
+  const trips = past ? pastTrips(allTrips, today) : upcomingTrips(allTrips, today);
 
   return (
     <View style={styles.screen}>
