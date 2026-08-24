@@ -16,6 +16,16 @@ type Props = {
   /** Opens the destructive action sheet. Tap still runs onPress. */
   onLongPress?: () => void;
   chevron?: boolean;
+  /**
+   * A small dim affordance at the right of the row, for example the map pin on
+   * an item that has an address. Tapping it does not trigger the row.
+   */
+  action?: {
+    icon: LucideIcon;
+    /** Read by screen readers, since the icon is the only visible label. */
+    label: string;
+    onPress: () => void;
+  };
   /** Past trips render dimmer, with the chevron de-emphasised. */
   dim?: boolean;
   /** Suppress the divider on the final row of a section. */
@@ -33,6 +43,7 @@ export function ListRow({
   meta,
   onPress,
   onLongPress,
+  action,
   chevron = false,
   dim = false,
   last = false,
@@ -57,6 +68,20 @@ export function ListRow({
       </View>
 
       {meta ? <Text style={[t('rowMeta'), styles.meta]}>{meta}</Text> : null}
+
+      {action ? (
+        <Pressable
+          onPress={action.onPress}
+          accessibilityRole="button"
+          accessibilityLabel={action.label}
+          // The icon is small and sits next to the row's own tap target, so it
+          // needs the slop to be hittable without swallowing the row.
+          hitSlop={10}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+        >
+          <action.icon size={15} strokeWidth={ICON_STROKE} color={colors.textTertiary} />
+        </Pressable>
+      ) : null}
 
       {chevron ? (
         <ChevronRight
@@ -119,6 +144,9 @@ const styles = StyleSheet.create({
   },
   chevron: {
     marginLeft: 8,
+  },
+  action: {
+    marginLeft: 12,
   },
   pressed: {
     opacity: 0.55,

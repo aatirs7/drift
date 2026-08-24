@@ -235,6 +235,18 @@ toggle lives in the profile sheet under PREFERENCES, and a denied permission
 turns that row into a link to iOS Settings rather than a switch that silently
 does nothing.
 
+### Maps handoff
+
+An item with an address gets one dim pin at the right of its row, which opens
+Apple Maps at that address. An item without one gets nothing, because an
+affordance that opens an empty search is worse than no affordance.
+
+`ListRow` gained an `action` slot for it rather than a second row component.
+`placeId` is reserved for the planner and is not usable yet: Apple Maps takes a
+query string rather than an opaque id, so `locationOf` in `src/lib/maps.ts` is
+the single place that has to learn about place ids when the planner starts
+supplying names or coordinates with them.
+
 ### Weather
 
 Open-Meteo, fetched server side and cached per trip in Postgres for six hours,
@@ -403,9 +415,9 @@ on reconnect.
 4. TestFlight feedback round 1: seed data removed, trip creation moved to a
    full-screen guided flow, discoverability and dead buttons fixed. Done.
 5. Trip companion: the timezone rule, structured items, document attachments,
-   local notifications, weather. Done. Live Activity is the remaining piece of
-   that package and is not started, because it needs a native widget extension
-   target rather than JavaScript. Maps handoff is also outstanding.
+   local notifications, weather, Maps handoff. Done. Live Activity is the
+   remaining piece of that package and is not started, because it needs a
+   native widget extension target rather than JavaScript.
 
 Real auth behind the sign in screen is still deferred with Clerk. The profile
 sheet is no longer a pure stub, it carries the notification toggle, but it has

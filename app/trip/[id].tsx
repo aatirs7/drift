@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Menu, Plus } from 'lucide-react-native';
+import { MapPin, Menu, Plus } from 'lucide-react-native';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +17,7 @@ import { Countdown, DayTicks } from '@/components/TripProgress';
 import { useTrips } from '@/data/store';
 import { confirmDeleteItem, openTripMenu } from '@/lib/confirm';
 import { iconForType } from '@/lib/icons';
+import { locationOf, openInMaps } from '@/lib/maps';
 import {
   dayOfTrip,
   daysToDeparture,
@@ -141,17 +142,31 @@ export default function TripDetail() {
         </View>
 
         {items.length > 0 ? (
-          items.map((item, i) => (
-            <ListRow
-              key={item.id}
-              icon={iconForType(item.type)}
-              title={item.title}
-              subtitle={itemSubtitle(item)}
-              meta={item.time}
-              last={i === items.length - 1}
-              onLongPress={() => confirmDeleteItem(item.title, () => removeItem(item.id))}
-            />
-          ))
+          items.map((item, i) => {
+            // No pin when there is nowhere to go. An affordance that opens an
+            // empty map search is worse than no affordance.
+            const location = locationOf(item);
+            return (
+              <ListRow
+                key={item.id}
+                icon={iconForType(item.type)}
+                title={item.title}
+                subtitle={itemSubtitle(item)}
+                meta={item.time}
+                last={i === items.length - 1}
+                action={
+                  location
+                    ? {
+                        icon: MapPin,
+                        label: `Open ${item.title} in Maps`,
+                        onPress: () => void openInMaps(location),
+                      }
+                    : undefined
+                }
+                onLongPress={() => confirmDeleteItem(item.title, () => removeItem(item.id))}
+              />
+            );
+          })
         ) : (
           <View style={styles.emptyDay}>
             <Text style={[t('rowSubtitle'), styles.nothing]}>Nothing planned for this day.</Text>
