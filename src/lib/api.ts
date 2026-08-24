@@ -86,6 +86,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+export type ApiDestination = { city: string; country: string };
+
+/** Global destination search, backed by geocoding on the server. */
+export function searchDestinations(query: string): Promise<{ destinations: ApiDestination[] }> {
+  return request(`/api/destinations?q=${encodeURIComponent(query)}`);
+}
+
 export type HeroPreview = {
   photoId: string;
   imageUrl: string;

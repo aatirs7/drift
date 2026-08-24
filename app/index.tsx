@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { ChevronRight, Plus, User } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -53,21 +53,13 @@ export default function Home() {
     useTrips();
   const [adding, setAdding] = useState(false);
   const [profile, setProfile] = useState(false);
-  const autoPresented = useRef(false);
 
   const featured = featuredTrip(trips, today);
 
-  // First run with nothing to show: open the creation flow rather than leaving
-  // the user on an empty screen wondering what to do. Once only, so dismissing
-  // it does not immediately reopen it.
-  //
-  // Not while offline. An empty list there means the load failed, not that the
-  // user has no trips, and a trip created offline cannot be saved.
-  useEffect(() => {
-    if (loading || offline || autoPresented.current || trips.length > 0) return;
-    autoPresented.current = true;
-    setAdding(true);
-  }, [loading, offline, trips.length]);
+  // First run deliberately lands on the empty state rather than opening the
+  // creation flow. Being dropped straight into a city search gives no sense of
+  // where you are. The empty state introduces the app and offers the same
+  // action, one tap away.
 
   const header = (
     <HeaderBar

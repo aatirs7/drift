@@ -1,14 +1,13 @@
 export type Destination = { city: string; country: string };
 
 /**
- * Destination lookup for the Add Trip sheet.
+ * Offline fallback for destination search.
  *
- * TODO: replace with a backend endpoint. The API has no destinations route
- * yet, so this is a local list. It only has to be good enough to pick a city
- * and a country, because the hero photo is resolved server side from those two
- * strings by the Unsplash fetcher in api/src/lib/unsplash.ts. When the route
- * lands, swap the body of searchDestinations for the request and keep the
- * signature, including the promise, so the caller does not change.
+ * The real search is GET /destinations, which geocodes globally. This list
+ * exists only so that typing into the field still does something when the API
+ * is unreachable. It is deliberately short: fifty cities is not a destination
+ * database, and treating it as one is what made a search for Brighton come
+ * back empty.
  */
 const DESTINATIONS: Destination[] = [
   { city: 'Amsterdam', country: 'Netherlands' },
@@ -66,7 +65,7 @@ const DESTINATIONS: Destination[] = [
 const MAX_RESULTS = 5;
 
 /** Prefix matches on the city first, then anything else that contains the query. */
-export function searchDestinations(query: string): Destination[] {
+export function searchLocalDestinations(query: string): Destination[] {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
 

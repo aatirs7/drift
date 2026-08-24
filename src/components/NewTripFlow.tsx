@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { ChevronLeft, Search } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 import {
   KeyboardAvoidingView,
@@ -10,13 +10,14 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { type Destination, searchDestinations } from '@/data/destinations';
+import { type Destination, searchLocalDestinations } from '@/data/destinations';
 import { ONBOARDING_HEROES } from '@/data/seed';
+import { isApiConfigured, searchDestinations } from '@/lib/api';
 import type { DateString } from '@/data/types';
-import { isApiConfigured, previewHero } from '@/lib/api';
 import { colors } from '@/theme/colors';
 import {
   PHOTO_SCRIM,
@@ -29,6 +30,7 @@ import { HEADER_HEIGHT, ICON_SIZE, ICON_STROKE, SCREEN_PAD } from '@/theme/layou
 import { t } from '@/theme/type';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type CalendarRange, InlineCalendar } from './InlineCalendar';
+import { HeroPhoto } from './HeroPhoto';
 import { PillButton } from './PillButton';
 import { FieldInput } from './SheetField';
 
@@ -47,8 +49,16 @@ type Props = {
 
 const EMPTY_RANGE: CalendarRange = { start: null, end: null };
 
-/** The backdrop before a destination is chosen. */
-const FALLBACK_BACKDROP: ImageSourcePropType = ONBOARDING_HEROES.mountainDusk;
+/**
+ * The backdrop for both stages.
+ *
+ * Deliberately one fixed photo rather than the destination's own. A fetched
+ * photo is not curated, and a busy one sitting behind the calendar makes the
+ * day numbers hard to read, which is the one thing this screen cannot afford.
+ * The destination photo still gets its reveal: it is the hero on Trip Detail,
+ * which is where this flow lands.
+ */
+const BACKDROP: ImageSourcePropType = ONBOARDING_HEROES.mountainDusk;
 
 /**
  * Full screen, one question per screen: where, then when.
@@ -62,15 +72,19 @@ const FALLBACK_BACKDROP: ImageSourcePropType = ONBOARDING_HEROES.mountainDusk;
  * only. A slow or failed lookup simply leaves the bundled photo in place,
  * because the backdrop is atmosphere and must never block the flow.
  */
+const BAND_RATIO = 0.32;
+
 export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
 
   const [stage, setStage] = useState<'where' | 'when'>('where');
   const [query, setQuery] = useState('');
   const [destination, setDestination] = useState<Destination | null>(null);
-  const [heroUrl, setHeroUrl] = useState<string | null>(null);
   const [range, setRange] = useState<CalendarRange>(EMPTY_RANGE);
+  const [results, setResults] = useState<Destination[]>([]);
   const [saving, setSaving] = useState(false);
+  const search = useRef(0);
 
   // Reset on open, so the closing animation plays over what the user had.
   useEffect(() => {
@@ -78,27 +92,54 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
     setStage('where');
     setQuery('');
     setDestination(null);
-    setHeroUrl(null);
     setRange(EMPTY_RANGE);
+    setResults([]);
     setSaving(false);
   }, [visible]);
 
-  const results = useMemo(
-    () => (destination ? [] : searchDestinations(query)),
-    [query, destination]
-  );
+  // Debounced, because this is a network search on every keystroke. The
+  // sequence number drops responses that arrive out of order, which is what
+  // otherwise makes results flicker back to a shorter query.
+  useEffect(() => {
+    if (destination) {
+      setResults([]);
+      return;
+    }
+
+    const text = query.trim();
+    if (text.length < 2) {
+      setResults([]);
+      return;
+    }
+
+    const local = searchLocalDestinations(text);
+    if (!isApiConfigured()) {
+      setResults(local);
+      return;
+    }
+
+    const ticket = ++search.current;
+    const timer = setTimeout(() => {
+      void searchDestinations(text)
+        .then(({ destinations }) => {
+          if (ticket !== search.current) return;
+          // An empty remote result is a real answer, not a failure, so it is
+          // shown as is. The local list is only for an unreachable API.
+          setResults(destinations);
+        })
+        .catch(() => {
+          if (ticket !== search.current) return;
+          setResults(local);
+        });
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [query, destination]);
 
   function choose(picked: Destination) {
     setDestination(picked);
     setQuery(`${picked.city}, ${picked.country}`);
     setStage('when');
-
-    if (!isApiConfigured()) return;
-    // Deliberately not awaited. The flow has already advanced; the photo
-    // swaps in behind whenever it arrives, or never.
-    void previewHero(picked.city, picked.country)
-      .then(({ photo }) => setHeroUrl(photo?.imageUrl ?? null))
-      .catch(() => setHeroUrl(null));
   }
 
   async function create() {
@@ -138,32 +179,46 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
       onRequestClose={back}
     >
       <View style={styles.screen}>
-        <Image
-          source={heroUrl ? { uri: heroUrl } : FALLBACK_BACKDROP}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          transition={450}
-          cachePolicy="memory-disk"
-        />
-        <View style={styles.photoScrim} />
+        {stage === 'where' ? (
+          <>
+            <Image
+              source={BACKDROP}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              transition={0}
+              cachePolicy="memory-disk"
+            />
+            <View style={styles.photoScrim} />
 
-        {/* The prompt sits at the top, so the top has to be dark enough to
-            carry white type. Same scrim the hero uses, same reason. */}
-        <LinearGradient
-          colors={easedScrim(TOP_SCRIM_ALPHA + 0.3)}
-          locations={easedGradientLocations}
-          start={{ x: 0.5, y: 1 }}
-          end={{ x: 0.5, y: 0 }}
-          style={styles.topScrim}
-        />
+            {/* The prompt sits at the top, so the top has to be dark enough
+                to carry white type. Same scrim the hero uses, same reason. */}
+            <LinearGradient
+              colors={easedScrim(TOP_SCRIM_ALPHA + 0.3)}
+              locations={easedGradientLocations}
+              start={{ x: 0.5, y: 1 }}
+              end={{ x: 0.5, y: 0 }}
+              style={styles.topScrim}
+            />
 
-        <LinearGradient
-          colors={easedGradientColors}
-          locations={easedGradientLocations}
-          start={{ x: 0.5, y: 0.25 }}
-          end={{ x: 0.5, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
+            <LinearGradient
+              colors={easedGradientColors}
+              locations={easedGradientLocations}
+              start={{ x: 0.5, y: 0.25 }}
+              end={{ x: 0.5, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </>
+        ) : (
+          // The calendar needs a plain field behind it. HeroPhoto ends on
+          // exactly `bg`, so below the band there is nothing to compete with
+          // the day numbers, which a full bleed photo always does.
+          <View style={[styles.band, { height: Math.round(height * BAND_RATIO) }]}>
+            <HeroPhoto source={BACKDROP} heightRatio={BAND_RATIO} />
+            {/* The destination sits on this band as a dim micro-label, and
+                dim grey on bright snow is unreadable. */}
+            <View style={styles.bandScrim} />
+          </View>
+        )}
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -262,6 +317,22 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: PHOTO_SCRIM,
+  },
+  band: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    overflow: 'hidden',
+  },
+  bandScrim: {
+    pointerEvents: 'none',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.scrim,
   },
   topScrim: {
     pointerEvents: 'none',
