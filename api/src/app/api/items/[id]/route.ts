@@ -12,11 +12,11 @@ export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ id: string }> };
 
 /** Scopes an item to the owner by way of its parent trip. */
-function ownedItem(id: string) {
+function ownedItem(id: string, owner: string) {
   const ownedTripIds = db
     .select({ id: trips.id })
     .from(trips)
-    .where(eq(trips.userId, ownerId()));
+    .where(eq(trips.userId, owner));
   return and(eq(tripItems.id, id), inArray(tripItems.tripId, ownedTripIds));
 }
 
@@ -35,7 +35,7 @@ export async function PATCH(request: Request, { params }: Context) {
 
   try {
     const existing = await db.query.tripItems.findFirst({
-      where: ownedItem(id),
+      where: ownedItem(id, ownerId(request)),
       with: { trip: { columns: { startDate: true, endDate: true } } },
     });
     if (!existing) return notFound('Item');
@@ -53,7 +53,7 @@ export async function PATCH(request: Request, { params }: Context) {
       return badRequest(new Error(`${offending} belongs to a flight or a train, not a ${type}`));
     }
 
-    const [row] = await db.update(tripItems).set(body).where(ownedItem(id)).returning();
+    const [row] = await db.update(tripItems).set(body).where(ownedItem(id, ownerId(request))).returning();
     return ok({ item: row });
   } catch (error) {
     return serverError(error);
@@ -67,7 +67,7 @@ export async function DELETE(request: Request, { params }: Context) {
   const { id } = await params;
 
   try {
-    const [row] = await db.delete(tripItems).where(ownedItem(id)).returning({ id: tripItems.id });
+    const [row] = await db.delete(tripItems).where(ownedItem(id, ownerId(request))).returning({ id: tripItems.id });
     if (!row) return notFound('Item');
     return ok({ deleted: row.id });
   } catch (error) {

@@ -33,7 +33,7 @@ export async function GET(request: Request) {
 
   try {
     const trip = await db.query.trips.findFirst({
-      where: and(eq(trips.id, tripId), eq(trips.userId, ownerId())),
+      where: and(eq(trips.id, tripId), eq(trips.userId, ownerId(request))),
       columns: {
         id: true,
         startDate: true,

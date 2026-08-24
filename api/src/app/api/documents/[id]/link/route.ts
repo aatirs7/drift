@@ -33,7 +33,7 @@ export async function GET(request: Request, { params }: Context) {
     const ownedTripIds = db
       .select({ id: trips.id })
       .from(trips)
-      .where(eq(trips.userId, ownerId()));
+      .where(eq(trips.userId, ownerId(request)));
 
     const document = await db.query.documents.findFirst({
       where: and(eq(documents.id, id), inArray(documents.tripId, ownedTripIds)),

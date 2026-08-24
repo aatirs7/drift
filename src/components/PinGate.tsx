@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PASSCODE, PASSCODE_LENGTH, isUnlocked, lock, markUnlocked } from '@/lib/lock';
+import { PASSCODE_LENGTH, lock, markUnlocked, ownerForPasscode, unlockedOwner } from '@/lib/lock';
 import { colors } from '@/theme/colors';
 import { ICON_STROKE, SCREEN_PAD } from '@/theme/layout';
 import { t } from '@/theme/type';
@@ -36,9 +36,11 @@ export function PinGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    isUnlocked().then((value) => {
+    // Resolves the owner too, so no request can go out before the app knows
+    // which account it is in.
+    unlockedOwner().then((owner) => {
       if (!active) return;
-      setUnlocked(value);
+      setUnlocked(owner !== null);
       setChecked(true);
     });
     return () => {
@@ -83,8 +85,9 @@ export function PinGate({ children }: { children: ReactNode }) {
         if (current.length >= PASSCODE_LENGTH) return current;
         const next = current + key;
         if (next.length === PASSCODE_LENGTH) {
-          if (next === PASSCODE) {
-            markUnlocked().then(() => setUnlocked(true));
+          const owner = ownerForPasscode(next);
+          if (owner) {
+            markUnlocked(owner).then(() => setUnlocked(true));
           } else {
             // Defer so the final dot paints before the reset.
             setTimeout(fail, 90);

@@ -51,7 +51,7 @@ export async function POST(request: Request) {
 
   try {
     const trip = await db.query.trips.findFirst({
-      where: and(eq(trips.id, body.tripId), eq(trips.userId, ownerId())),
+      where: and(eq(trips.id, body.tripId), eq(trips.userId, ownerId(request))),
       columns: { id: true, city: true, country: true, startDate: true, endDate: true },
     });
     if (!trip) return notFound('Trip');
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     // The quota is claimed before the stream opens, but a refusal is not an
     // error: it is a friendly line in the sheet, so it streams like anything
     // else. A user who has planned ten times today has not done anything wrong.
-    const quota = await claimPlanSession(ownerId());
+    const quota = await claimPlanSession(ownerId(request));
     if (!quota.allowed) {
       return ndjson(
         noteStream(`That is ${quota.limit} planning sessions today. More tomorrow.`)
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
 
     return ndjson(
       planStream({
-        userId: ownerId(),
+        userId: ownerId(request),
         tripId: trip.id,
         trip: {
           city: trip.city,

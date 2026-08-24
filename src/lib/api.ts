@@ -1,4 +1,5 @@
 import type { DateString, ItemMeta, ItemSource, ItemType, TimeString } from '@/data/types';
+import { currentOwner } from './lock';
 
 /**
  * Client for the Drift API.
@@ -80,6 +81,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
       headers: {
         Authorization: `Bearer ${API_KEY}`,
+        // Which account this is for. Separation, not privacy: the token is
+        // shared, so the server believes this rather than verifying it. See
+        // ownerId in api/src/lib/auth.ts.
+        'X-Drift-Owner': currentOwner(),
         'Content-Type': 'application/json',
         ...init?.headers,
       },

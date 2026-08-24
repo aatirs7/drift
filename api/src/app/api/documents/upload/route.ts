@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     // Scoped to a trip the caller owns, so a leaked key cannot be used to
     // attach files to another owner's trip once there is more than one owner.
     const trip = await db.query.trips.findFirst({
-      where: and(eq(trips.id, body.tripId), eq(trips.userId, ownerId())),
+      where: and(eq(trips.id, body.tripId), eq(trips.userId, ownerId(request))),
       columns: { id: true },
     });
     if (!trip) return notFound('Trip');

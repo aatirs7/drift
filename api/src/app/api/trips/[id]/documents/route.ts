@@ -12,9 +12,9 @@ export const dynamic = 'force-dynamic';
 
 type Context = { params: Promise<{ id: string }> };
 
-async function ownsTrip(tripId: string): Promise<boolean> {
+async function ownsTrip(tripId: string, owner: string): Promise<boolean> {
   const row = await db.query.trips.findFirst({
-    where: and(eq(trips.id, tripId), eq(trips.userId, ownerId())),
+    where: and(eq(trips.id, tripId), eq(trips.userId, owner)),
     columns: { id: true },
   });
   return Boolean(row);
@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: Context) {
   const { id } = await params;
 
   try {
-    if (!(await ownsTrip(id))) return notFound('Trip');
+    if (!(await ownsTrip(id, ownerId(request)))) return notFound('Trip');
     const rows = await db.query.documents.findMany({
       where: eq(documents.tripId, id),
       orderBy: [asc(documents.createdAt)],
@@ -52,7 +52,7 @@ export async function POST(request: Request, { params }: Context) {
   }
 
   try {
-    if (!(await ownsTrip(id))) return notFound('Trip');
+    if (!(await ownsTrip(id, ownerId(request)))) return notFound('Trip');
 
     const [row] = await db
       .insert(documents)

@@ -15,8 +15,8 @@ export const dynamic = 'force-dynamic';
 
 type Context = { params: Promise<{ id: string }> };
 
-function owned(id: string) {
-  return and(eq(trips.id, id), eq(trips.userId, ownerId()));
+function owned(id: string, owner: string) {
+  return and(eq(trips.id, id), eq(trips.userId, owner));
 }
 
 export async function GET(request: Request, { params }: Context) {
@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: Context) {
 
   try {
     const row = await db.query.trips.findFirst({
-      where: owned(id),
+      where: owned(id, ownerId(request)),
       with: { items: true, documents: true },
     });
     if (!row) return notFound('Trip');
@@ -52,7 +52,7 @@ export async function PATCH(request: Request, { params }: Context) {
   }
 
   try {
-    const existing = await db.query.trips.findFirst({ where: owned(id) });
+    const existing = await db.query.trips.findFirst({ where: owned(id, ownerId(request)) });
     if (!existing) return notFound('Trip');
 
     const patch: Partial<typeof trips.$inferInsert> = {};
@@ -106,7 +106,7 @@ export async function PATCH(request: Request, { params }: Context) {
       return badRequest(new Error('endDate must not be before startDate'));
     }
 
-    const [row] = await db.update(trips).set(patch).where(owned(id)).returning();
+    const [row] = await db.update(trips).set(patch).where(owned(id, ownerId(request))).returning();
     // The row was found above, so this is defensive rather than expected.
     if (!row) return notFound('Trip');
     const [withSupport] = await withPlanSupport([row]);
@@ -132,7 +132,7 @@ export async function DELETE(request: Request, { params }: Context) {
     });
 
     // Items, documents and cached weather go with it via onDelete cascade.
-    const [row] = await db.delete(trips).where(owned(id)).returning({ id: trips.id });
+    const [row] = await db.delete(trips).where(owned(id, ownerId(request))).returning({ id: trips.id });
     if (!row) return notFound('Trip');
 
     const urls = attached.map((doc) => doc.fileUrl).filter((url): url is string => Boolean(url));

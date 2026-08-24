@@ -10,6 +10,7 @@ import {
   type QuestionBlock,
   type SummaryBlock,
 } from '@/data/planBlocks';
+import { currentOwner } from './lock';
 import type { ItemMeta, ItemType } from '@/data/types';
 
 /**
@@ -321,6 +322,9 @@ export async function streamPlan(
       method: 'POST',
       headers: {
         Authorization: `Bearer ${API_KEY}`,
+        // The planner reads and writes the same trips as everything else, so
+        // it has to name the same account.
+        'X-Drift-Owner': currentOwner(),
         'Content-Type': 'application/json',
         Accept: 'application/x-ndjson',
       },

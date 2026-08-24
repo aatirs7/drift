@@ -20,7 +20,7 @@ export async function GET(request: Request) {
 
   try {
     const rows = await db.query.trips.findMany({
-      where: eq(trips.userId, ownerId()),
+      where: eq(trips.userId, ownerId(request)),
       orderBy: [asc(trips.startDate)],
       with: {
         items: true,
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const userId = ownerId();
+    const userId = ownerId(request);
     // The owner row is created lazily so a fresh database needs no seeding.
     await db.insert(users).values({ id: userId }).onConflictDoNothing();
 

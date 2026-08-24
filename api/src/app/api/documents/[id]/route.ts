@@ -13,11 +13,11 @@ export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ id: string }> };
 
 /** Scopes a document to the owner by way of its parent trip. */
-function ownedDocument(id: string) {
+function ownedDocument(id: string, owner: string) {
   const ownedTripIds = db
     .select({ id: trips.id })
     .from(trips)
-    .where(eq(trips.userId, ownerId()));
+    .where(eq(trips.userId, owner));
   return and(eq(documents.id, id), inArray(documents.tripId, ownedTripIds));
 }
 
@@ -35,7 +35,7 @@ export async function PATCH(request: Request, { params }: Context) {
   }
 
   try {
-    const [row] = await db.update(documents).set(body).where(ownedDocument(id)).returning();
+    const [row] = await db.update(documents).set(body).where(ownedDocument(id, ownerId(request))).returning();
     if (!row) return notFound('Document');
     return ok({ document: row });
   } catch (error) {
@@ -52,7 +52,7 @@ export async function DELETE(request: Request, { params }: Context) {
   try {
     const [row] = await db
       .delete(documents)
-      .where(ownedDocument(id))
+      .where(ownedDocument(id, ownerId(request)))
       .returning({ id: documents.id, fileUrl: documents.fileUrl });
     if (!row) return notFound('Document');
 
