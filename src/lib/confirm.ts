@@ -60,3 +60,38 @@ export function confirmDeleteTrip(name: string, onConfirm: () => void) {
 export function confirmDeleteItem(title: string, onConfirm: () => void) {
   sheet(title, 'Delete Item', onConfirm);
 }
+
+/**
+ * The Trip Detail overflow menu.
+ *
+ * Share is listed but disabled, because the row is a signpost rather than a
+ * button. It says the feature is coming without pretending it is here.
+ */
+export function openTripMenu(name: string, onDelete: () => void) {
+  if (Platform.OS === 'ios') {
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title: name,
+        options: ['Cancel', 'Share (coming soon)', 'Delete Trip'],
+        destructiveButtonIndex: 2,
+        cancelButtonIndex: 0,
+        disabledButtonIndices: [1],
+        userInterfaceStyle: 'dark',
+      },
+      (index) => {
+        if (index === 2) confirmDeleteTrip(name, onDelete);
+      }
+    );
+    return;
+  }
+
+  if (Platform.OS === 'web') {
+    confirmDeleteTrip(name, onDelete);
+    return;
+  }
+
+  Alert.alert(name, undefined, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Delete Trip', style: 'destructive', onPress: () => confirmDeleteTrip(name, onDelete) },
+  ]);
+}

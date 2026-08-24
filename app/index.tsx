@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { Plus, User } from 'lucide-react-native';
-import { useState } from 'react';
+import { ChevronRight, Plus, User } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AddTripSheet } from '@/components/AddTripSheet';
+import { NewTripFlow } from '@/components/NewTripFlow';
 import { EmptyState } from '@/components/EmptyState';
 import { HeaderBar } from '@/components/HeaderBar';
 import { HeroCreditLine } from '@/components/HeroCreditLine';
@@ -40,7 +40,7 @@ import {
   upcomingTrips,
 } from '@/lib/trips';
 import { colors } from '@/theme/colors';
-import { HERO_HOME, MAX_ROWS, SCREEN_PAD } from '@/theme/layout';
+import { HERO_HOME, ICON_STROKE, MAX_ROWS, SCREEN_PAD } from '@/theme/layout';
 import { t } from '@/theme/type';
 
 /** Rows of the featured trip shown inline on Home. */
@@ -49,11 +49,25 @@ const FEATURED_ROWS = 3;
 export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { trips, items, today, loading, error, refresh, addTrip, removeTrip } = useTrips();
+  const { trips, items, today, loading, error, offline, refresh, addTrip, removeTrip } =
+    useTrips();
   const [adding, setAdding] = useState(false);
   const [profile, setProfile] = useState(false);
+  const autoPresented = useRef(false);
 
   const featured = featuredTrip(trips, today);
+
+  // First run with nothing to show: open the creation flow rather than leaving
+  // the user on an empty screen wondering what to do. Once only, so dismissing
+  // it does not immediately reopen it.
+  //
+  // Not while offline. An empty list there means the load failed, not that the
+  // user has no trips, and a trip created offline cannot be saved.
+  useEffect(() => {
+    if (loading || offline || autoPresented.current || trips.length > 0) return;
+    autoPresented.current = true;
+    setAdding(true);
+  }, [loading, offline, trips.length]);
 
   const header = (
     <HeaderBar
@@ -67,7 +81,15 @@ export default function Home() {
 
   const sheets = (
     <>
-      <AddTripSheet visible={adding} onClose={() => setAdding(false)} onSubmit={addTrip} />
+      <NewTripFlow
+        visible={adding}
+        onClose={() => setAdding(false)}
+        onCreate={addTrip}
+        onCreated={(tripId) => {
+          setAdding(false);
+          router.push(`/trip/${tripId}`);
+        }}
+      />
       <ProfileSheet visible={profile} onClose={() => setProfile(false)} />
     </>
   );
@@ -81,7 +103,7 @@ export default function Home() {
             <ActivityIndicator color={colors.textTertiary} />
           </View>
         ) : (
-          <EmptyState />
+          <EmptyState onStart={() => setAdding(true)} offline={offline} />
         )}
         {sheets}
       </View>
@@ -130,7 +152,15 @@ export default function Home() {
               <StackedDate lines={stackedDate(today, status)} />
             </View>
 
-            <Text style={t('heroTitle')}>{tripName(featured)}</Text>
+            <View style={styles.titleRow}>
+              <Text style={t('heroTitle')}>{tripName(featured)}</Text>
+              <ChevronRight
+                size={20}
+                strokeWidth={ICON_STROKE}
+                color={colors.textTertiary}
+                style={styles.titleChevron}
+              />
+            </View>
 
             {isCurrent ? (
               <DayTicks day={dayOfTrip(featured, today)} total={tripLengthDays(featured)} />
@@ -163,7 +193,7 @@ export default function Home() {
           <>
             <SectionLabel
               label="Upcoming"
-              action={upcoming.length > MAX_ROWS ? 'View all' : undefined}
+              action="View all"
               onActionPress={() => router.push('/trips')}
             />
             {upcoming.slice(0, MAX_ROWS).map((trip, i, shown) => (
@@ -184,7 +214,7 @@ export default function Home() {
           <>
             <SectionLabel
               label="Past trips"
-              action={past.length > MAX_ROWS ? 'View all' : undefined}
+              action="View all"
               onActionPress={() => router.push('/trips')}
             />
             {past.slice(0, MAX_ROWS).map((trip, i, shown) => (
@@ -220,6 +250,14 @@ const styles = StyleSheet.create({
   featured: {
     paddingHorizontal: SCREEN_PAD,
     paddingBottom: 18,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  titleChevron: {
+    marginLeft: 6,
+    marginTop: 2,
   },
   featuredHead: {
     flexDirection: 'row',

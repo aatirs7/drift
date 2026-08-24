@@ -21,6 +21,15 @@ The app opens behind a passcode. Phase 1 uses `0707` (see `src/lib/lock.ts`).
 That is a build gate for TestFlight testers, not a security boundary, and Clerk
 replaces it in Phase 2.
 
+### Over the air updates
+
+JS-only changes ship with `eas update --branch production`. Native changes, which
+means anything that adds or removes a native module, still need a build. The
+runtime version uses the `fingerprint` policy so the two cannot be confused.
+
+Note that a build made before `expo-updates` was added cannot receive updates at
+all: the update client has to be compiled in.
+
 ### Web QA
 
 `npx expo start --web` then open <http://localhost:8081/frame.html>. That page
@@ -78,6 +87,7 @@ health:
 | GET POST | `/trips/{id}/items` | date is validated against the trip range, `time` may be empty |
 | PATCH DELETE | `/items/{id}` | |
 | GET POST | `/trips/{id}/documents` | |
+| GET | `/photos?city=&country=` | hero preview for the creation flow, no download ping |
 | PATCH DELETE | `/documents/{id}` | |
 
 ### Auth
@@ -117,8 +127,11 @@ src/data/            store (API with bundled fallback), seed data, types
 ```
 
 `useTrips()` in `src/data/store.ts` is the single data entry point. It reads
-from the API and falls back to the bundled seed when the API is unreachable or
-unconfigured, so the app still shows an itinerary offline.
+from the API and shows nothing else. There is no fake-data fallback: inventing
+trips means a user cannot tell which of them are theirs, which is the exact
+problem it used to cause. The bundled seed is still in the repo but is reachable
+only with `__DEV__ && EXPO_PUBLIC_USE_SEED=1`, and `__DEV__` is false in a
+production build, so Metro strips the branch and the seed cannot ship.
 
 It is backed by `TripsProvider`, mounted once in `app/_layout.tsx`, rather than
 being per screen state. Writes have to be visible everywhere at once: adding a
@@ -137,6 +150,16 @@ The input flows share their own set, on the same rule:
 | `SheetField` | one form row, micro-label above the value, hairline below |
 | `PillButton` | the white pill that commits a sheet |
 | `InlineCalendar` | scrolled months, `range` and `single` modes, min and max |
+
+Trip creation is `NewTripFlow`, a full-screen two-stage flow (where, then when)
+rather than a sheet, and it is the only way to create a trip. It reuses the
+destination search and `InlineCalendar`; only the container and pacing differ.
+The backdrop crossfades to the destination's own hero on select, which is why
+`GET /photos` exists: `UNSPLASH_ACCESS_KEY` is server side only, so the client
+cannot do that lookup itself. That preview deliberately does not ping the
+Unsplash download endpoint, because the photo is only being looked at. It does
+mean a created trip costs two searches, which is another reason to apply for
+Unsplash production access before real traffic.
 
 Onboarding pages are rows in a horizontal pager, so each one is given an
 explicit pixel width and height. `flex: 1` grows a row along the main axis and
@@ -165,12 +188,25 @@ brings back the seam the technique exists to remove.
   only source of color in the UI. Anything else with a hue is a bug.
 - Trip status, day counts and countdowns are derived from dates, never stored.
 
+## Known gap: offline
+
+The app has no offline behaviour at all. Dropping the fake-trip fallback was
+right, but it left nothing in its place: a failed load now shows the empty state
+with a dim "You're offline" note rather than pretending there are no trips.
+
+That makes Phase 7 offline-first required, not optional. A phone in airplane mode
+is the single most likely moment someone opens a travel app. It needs the active
+trip and its documents cached locally, cached data shown when offline, and a sync
+on reconnect.
+
 ## Phases
 
 1. UI on seed data. Done.
 2. Next.js API on Vercel, Neon Postgres, Drizzle, Unsplash heroes. Done, except
    Clerk, which is deferred (see Auth below).
 3. Add trip and add item sheets, All Trips, delete actions, onboarding. Done.
+4. TestFlight feedback round 1: seed data removed, trip creation moved to a
+   full-screen guided flow, discoverability and dead buttons fixed. Done.
    Document attachments are still outstanding, so is real auth behind the sign
    in screen, and so is the profile sheet beyond the stub in
    `src/components/ProfileSheet.tsx`.

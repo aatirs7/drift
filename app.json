@@ -65,6 +65,13 @@
       "eas": {
         "projectId": "5e80a800-2d62-4bd6-a949-0abcf2d01ba5"
       }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/5e80a800-2d62-4bd6-a949-0abcf2d01ba5",
+      "fallbackToCacheTimeout": 0
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
     }
   }
 }

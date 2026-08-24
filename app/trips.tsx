@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AddTripSheet } from '@/components/AddTripSheet';
+import { NewTripFlow } from '@/components/NewTripFlow';
 import { HeaderBar } from '@/components/HeaderBar';
 import { ListRow } from '@/components/ListRow';
 import { PillButton } from '@/components/PillButton';
@@ -76,7 +76,15 @@ export default function AllTrips() {
         <PillButton label="Add trip" onPress={() => setAdding(true)} />
       </View>
 
-      <AddTripSheet visible={adding} onClose={() => setAdding(false)} onSubmit={addTrip} />
+      <NewTripFlow
+        visible={adding}
+        onClose={() => setAdding(false)}
+        onCreate={addTrip}
+        onCreated={(tripId) => {
+          setAdding(false);
+          router.push(`/trip/${tripId}`);
+        }}
+      />
     </View>
   );
 }

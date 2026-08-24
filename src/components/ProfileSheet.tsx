@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 
+import { useLock } from './PinGate';
 import { FieldValue, SheetField } from './SheetField';
 import { Sheet } from './Sheet';
 
@@ -12,11 +13,15 @@ const VERSION = Constants.expoConfig?.version ?? '1.0.0';
 
 /** A placeholder until Clerk lands and there is an account to show. */
 export function ProfileSheet({ visible, onClose }: Props) {
+  const { relock } = useLock();
+
   function signOut() {
-    // TODO: sign out through Clerk. There is no session to end yet: the app is
-    // gated by the shared passcode in src/lib/lock.ts and every row belongs to
-    // one seeded owner, so this row exists to hold the place in the layout.
+    // TODO: end the Clerk session here once Clerk lands. There is no session
+    // yet, so the honest equivalent is dropping the passcode and sending the
+    // user back to the gate. It has to do something visible: a row that only
+    // closes the sheet is a dead button.
     onClose();
+    relock();
   }
 
   return (

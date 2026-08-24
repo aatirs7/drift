@@ -24,7 +24,21 @@ import { todayString } from '@/lib/dates';
 import { DEFAULT_HERO, HERO_FALLBACKS, TRIPS, TRIP_DOCUMENTS, TRIP_ITEMS } from './seed';
 import type { DateString, ItemType, TimeString, Trip, TripDocument, TripItem } from './types';
 
-export type DataSource = 'api' | 'bundled';
+/**
+ * Whether to start from the bundled demo trips instead of an empty list.
+ *
+ * Off unless explicitly asked for, and impossible to switch on in a production
+ * build: `__DEV__` is false there and Metro strips the branch entirely, so the
+ * seed cannot ship no matter what the environment says. It exists for
+ * screenshots and QA.
+ *
+ * Showing invented trips to a real user is worse than showing nothing. They
+ * cannot tell which of them are theirs, which is exactly the problem this
+ * flag was introduced to fix.
+ */
+const USE_SEED = __DEV__ && process.env.EXPO_PUBLIC_USE_SEED === '1';
+
+export type DataSource = 'api' | 'seed' | 'empty';
 
 export type NewTripInput = {
   city: string;
@@ -51,8 +65,11 @@ export type TripsState = {
   loading: boolean;
   /** Set when the API was configured but could not be reached. */
   error: string | null;
+  /** True when the last load failed, so the UI can say so instead of lying. */
+  offline: boolean;
   refresh: () => void;
-  addTrip: (input: NewTripInput) => void;
+  /** Resolves to the created trip's id, so the caller can navigate to it. */
+  addTrip: (input: NewTripInput) => Promise<string>;
   addItem: (tripId: string, input: NewItemInput) => void;
   removeTrip: (id: string) => void;
   removeItem: (id: string) => void;
@@ -65,6 +82,7 @@ type Data = {
   source: DataSource;
   loading: boolean;
   error: string | null;
+  offline: boolean;
 };
 
 /** Falls back to a bundled photo when a trip has no fetched hero. */
@@ -119,12 +137,13 @@ const TripsContext = createContext<TripsState | null>(null);
  */
 export function TripsProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Data>({
-    trips: TRIPS,
-    items: TRIP_ITEMS,
-    documents: TRIP_DOCUMENTS,
-    source: 'bundled',
+    trips: USE_SEED ? TRIPS : [],
+    items: USE_SEED ? TRIP_ITEMS : [],
+    documents: USE_SEED ? TRIP_DOCUMENTS : [],
+    source: USE_SEED ? 'seed' : 'empty',
     loading: isApiConfigured(),
     error: null,
+    offline: false,
   });
 
   const load = useCallback(async () => {
@@ -141,13 +160,17 @@ export function TripsProvider({ children }: { children: ReactNode }) {
         source: 'api',
         loading: false,
         error: null,
+        offline: false,
       });
     } catch (error) {
-      // Keep whatever is already on screen rather than blanking it.
+      // Keep whatever is already on screen rather than blanking it, and say
+      // the load failed. There is no cache yet, so on a cold start this means
+      // an empty list plus an offline note, never invented trips.
       setData((current) => ({
         ...current,
         loading: false,
         error: message(error, 'Could not load trips.'),
+        offline: true,
       }));
     }
   }, []);
@@ -163,28 +186,33 @@ export function TripsProvider({ children }: { children: ReactNode }) {
     latest.current = data;
   }, [data]);
 
-  const addTrip = useCallback((input: NewTripInput) => {
+  const addTrip = useCallback(async (input: NewTripInput): Promise<string> => {
     const optimistic: Trip = { id: tempId('trip'), ...input, hero: DEFAULT_HERO };
     setData((current) => ({ ...current, trips: [...current.trips, optimistic], error: null }));
 
-    if (!isApiConfigured()) return;
+    // Nothing to reconcile against, so the temporary id is the only id.
+    if (!isApiConfigured()) return optimistic.id;
 
+    // The row is inserted optimistically above so the list updates instantly,
+    // but the id is awaited: the caller navigates straight to the new trip and
+    // would land on a screen that no longer exists once the real id arrives.
     // The hero photo is fetched server side inside this POST, so the response
-    // is what swaps the placeholder for the real image.
-    void createTrip(input)
-      .then(({ trip }) => {
-        setData((current) => ({
-          ...current,
-          trips: current.trips.map((t) => (t.id === optimistic.id ? toTrip(trip) : t)),
-        }));
-      })
-      .catch((error: unknown) => {
-        setData((current) => ({
-          ...current,
-          trips: current.trips.filter((t) => t.id !== optimistic.id),
-          error: message(error, 'Could not save the trip.'),
-        }));
-      });
+    // is also what swaps the placeholder for the real image.
+    try {
+      const { trip } = await createTrip(input);
+      setData((current) => ({
+        ...current,
+        trips: current.trips.map((t) => (t.id === optimistic.id ? toTrip(trip) : t)),
+      }));
+      return trip.id;
+    } catch (error) {
+      setData((current) => ({
+        ...current,
+        trips: current.trips.filter((t) => t.id !== optimistic.id),
+        error: message(error, 'Could not save the trip.'),
+      }));
+      throw error;
+    }
   }, []);
 
   const addItem = useCallback((tripId: string, input: NewItemInput) => {

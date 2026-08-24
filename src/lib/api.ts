@@ -86,6 +86,28 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+export type HeroPreview = {
+  photoId: string;
+  imageUrl: string;
+  authorName: string;
+  authorUrl: string;
+};
+
+/**
+ * The hero photo a destination would get, before a trip exists.
+ *
+ * Used by the creation flow to crossfade its backdrop the moment a
+ * destination is picked. The lookup has to be server side because
+ * UNSPLASH_ACCESS_KEY never reaches the bundle.
+ */
+export function previewHero(
+  city: string,
+  country: string
+): Promise<{ photo: HeroPreview | null }> {
+  const query = new URLSearchParams({ city, country });
+  return request(`/api/photos?${query}`);
+}
+
 export function fetchTrips(): Promise<{ trips: ApiTrip[] }> {
   return request('/api/trips');
 }

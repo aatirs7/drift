@@ -40,6 +40,17 @@ type SearchResponse = {
   }>;
 };
 
+type FindOptions = {
+  /**
+   * Whether to ping the download endpoint. True when the photo is actually
+   * being put on a trip. False for the preview behind the trip creation flow,
+   * where the photo is only being looked at and may never be used. Pinging for
+   * a preview would overcount downloads, which is exactly what guideline 2
+   * exists to prevent.
+   */
+  ping?: boolean;
+};
+
 /**
  * Finds a moody landscape photo for a destination.
  *
@@ -47,7 +58,11 @@ type SearchResponse = {
  * back empty, or Unsplash is unreachable. A trip without a hero photo is a
  * cosmetic gap, never a failed request.
  */
-export async function findHeroPhoto(city: string, country: string): Promise<HeroPhoto | null> {
+export async function findHeroPhoto(
+  city: string,
+  country: string,
+  { ping = true }: FindOptions = {}
+): Promise<HeroPhoto | null> {
   const key = accessKey();
   if (!key) return null;
 
@@ -73,7 +88,7 @@ export async function findHeroPhoto(city: string, country: string): Promise<Hero
 
   // Fire and forget. A failed ping must not fail the trip creation.
   const downloadLocation = photo?.links?.download_location;
-  if (downloadLocation) void triggerDownload(downloadLocation);
+  if (ping && downloadLocation) void triggerDownload(downloadLocation);
 
   return {
     photoId,

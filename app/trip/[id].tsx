@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddItemSheet } from '@/components/AddItemSheet';
+import { PillButton } from '@/components/PillButton';
 import { CalendarStrip } from '@/components/CalendarStrip';
 import { HeaderBar } from '@/components/HeaderBar';
 import { HeroCreditLine } from '@/components/HeroCreditLine';
@@ -14,7 +15,7 @@ import { SectionLabel } from '@/components/SectionLabel';
 import { StackedDate } from '@/components/StackedDate';
 import { Countdown, DayTicks } from '@/components/TripProgress';
 import { useTrips } from '@/data/store';
-import { confirmDeleteItem } from '@/lib/confirm';
+import { confirmDeleteItem, openTripMenu } from '@/lib/confirm';
 import { DocumentIcon, iconForType } from '@/lib/icons';
 import {
   dayOfTrip,
@@ -34,8 +35,16 @@ export default function TripDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { trips, items: allItems, documents: allDocuments, today, error, addItem, removeItem } =
-    useTrips();
+  const {
+    trips,
+    items: allItems,
+    documents: allDocuments,
+    today,
+    error,
+    addItem,
+    removeItem,
+    removeTrip,
+  } = useTrips();
 
   const trip = trips.find((candidate) => candidate.id === id);
 
@@ -65,7 +74,15 @@ export default function TripDetail() {
         onBack={() => router.back()}
         actions={[
           { icon: Plus, label: 'Add item', onPress: () => setAdding(true) },
-          { icon: Menu, label: 'Trip menu' },
+          {
+            icon: Menu,
+            label: 'Trip menu',
+            onPress: () =>
+              openTripMenu(tripName(trip), () => {
+                removeTrip(trip.id);
+                router.back();
+              }),
+          },
         ]}
       />
 
@@ -117,7 +134,14 @@ export default function TripDetail() {
             />
           ))
         ) : (
-          <Text style={[t('rowSubtitle'), styles.nothing]}>Nothing planned for this day.</Text>
+          <View style={styles.emptyDay}>
+            <Text style={[t('rowSubtitle'), styles.nothing]}>Nothing planned for this day.</Text>
+            <PillButton
+              label="Add your first item"
+              onPress={() => setAdding(true)}
+              variant="outline"
+            />
+          </View>
         )}
 
         {documents.length > 0 ? (
@@ -129,7 +153,6 @@ export default function TripDetail() {
                 icon={DocumentIcon}
                 title={doc.title}
                 subtitle={doc.subtitle}
-                chevron
                 last={i === documents.length - 1}
               />
             ))}
@@ -182,8 +205,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  nothing: {
+  emptyDay: {
     paddingHorizontal: SCREEN_PAD,
+  },
+  nothing: {
     paddingVertical: 18,
   },
 });

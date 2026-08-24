@@ -1,15 +1,29 @@
 import { Delete } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PASSCODE, PASSCODE_LENGTH, isUnlocked, markUnlocked } from '@/lib/lock';
+import { PASSCODE, PASSCODE_LENGTH, isUnlocked, lock, markUnlocked } from '@/lib/lock';
 import { colors } from '@/theme/colors';
 import { ICON_STROKE, SCREEN_PAD } from '@/theme/layout';
 import { t } from '@/theme/type';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'] as const;
+
+type LockControl = { relock: () => void };
+
+const LockContext = createContext<LockControl | null>(null);
+
+/**
+ * Lets a screen send the app back to the passcode. Sign out uses it, so that
+ * row does something visible instead of quietly closing a sheet.
+ */
+export function useLock(): LockControl {
+  const value = useContext(LockContext);
+  if (!value) throw new Error('useLock must be used inside a PinGate.');
+  return value;
+}
 
 /** Renders `children` only once the passcode has been entered. */
 export function PinGate({ children }: { children: ReactNode }) {
@@ -43,6 +57,18 @@ export function PinGate({ children }: { children: ReactNode }) {
     ]).start();
   }, [shake]);
 
+  const control = useMemo<LockControl>(
+    () => ({
+      relock: () => {
+        setEntry('');
+        setError(false);
+        setUnlocked(false);
+        void lock();
+      },
+    }),
+    []
+  );
+
   const press = useCallback(
     (key: string) => {
       if (key === '') return;
@@ -72,7 +98,7 @@ export function PinGate({ children }: { children: ReactNode }) {
 
   // Hold a blank screen rather than flashing the gate at someone already in.
   if (!checked) return <View style={styles.screen} />;
-  if (unlocked) return <>{children}</>;
+  if (unlocked) return <LockContext.Provider value={control}>{children}</LockContext.Provider>;
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
