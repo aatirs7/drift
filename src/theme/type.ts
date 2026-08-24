@@ -33,6 +33,8 @@ export const type = {
   calendarWeekday: { size: 12, weight: '400', color: 'textTertiary' },
   calendarDay: { size: 15, weight: '400', color: 'textPrimary' },
   pillLabel: { size: 16, weight: '600', color: 'bg' },
+  // The pill at chip size, for the planner's question chips.
+  chipLabel: { size: 13, weight: '500', color: 'bg' },
   emptyTitle: { size: 17, weight: '600', color: 'textPrimary' },
   emptyBody: { size: 14, weight: '400', color: 'textSecondary', lineHeight: 20 },
 } satisfies Record<string, Spec>;

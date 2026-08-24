@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/theme/colors';
-import { DASHED_RADIUS, PILL_HEIGHT } from '@/theme/layout';
+import { CHIP_HEIGHT, DASHED_RADIUS, PILL_HEIGHT } from '@/theme/layout';
 import { t } from '@/theme/type';
 
 type Props = {
@@ -21,6 +21,14 @@ type Props = {
   glyph?: ReactNode;
   /** Shows a spinner and blocks presses while the action is in flight. */
   busy?: boolean;
+  /**
+   * Shrinks the pill to chip size and lets it size to its label.
+   *
+   * For the planner's question chips, which are several to a row rather than
+   * one across the sheet. Same pill, same two variants: outline is the
+   * unselected chip, solid is the selected one filled white.
+   */
+  compact?: boolean;
 };
 
 /** The full width pill that commits a sheet or a screen. Monochrome, no color. */
@@ -31,6 +39,7 @@ export function PillButton({
   variant = 'solid',
   glyph,
   busy = false,
+  compact = false,
 }: Props) {
   const outline = variant === 'outline';
   const dashed = variant === 'dashed';
@@ -45,6 +54,7 @@ export function PillButton({
       accessibilityState={{ disabled: inert, busy }}
       style={({ pressed }) => [
         styles.pill,
+        compact && styles.compact,
         outline && styles.outline,
         dashed && styles.dashed,
         disabled && styles.disabled,
@@ -58,7 +68,7 @@ export function PillButton({
           {glyph ? <View style={styles.glyph}>{glyph}</View> : null}
           <Text
             style={[
-              t('pillLabel'),
+              t(compact ? 'chipLabel' : 'pillLabel'),
               outline && styles.outlineLabel,
               dashed && styles.dashedLabel,
             ]}
@@ -79,6 +89,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  compact: {
+    height: CHIP_HEIGHT,
+    borderRadius: CHIP_HEIGHT / 2,
+    paddingHorizontal: 14,
+    // Sizes to its label instead of filling the row, so several chips sit in
+    // a wrapping line rather than stacking full width.
+    alignSelf: 'flex-start',
   },
   outline: {
     backgroundColor: 'transparent',

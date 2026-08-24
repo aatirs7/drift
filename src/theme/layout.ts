@@ -29,3 +29,7 @@ export const DAY_CIRCLE = 32;
 
 /** The dashed Add slot: a rounded rectangle, not a pill. */
 export const DASHED_RADIUS = 14;
+
+/** ListRow's accept circle, and the planner's chip pills. */
+export const CHECK_CIRCLE = 22;
+export const CHIP_HEIGHT = 34;
