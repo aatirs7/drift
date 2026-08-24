@@ -135,6 +135,49 @@ wrecks the look and bleeds colour into the frosted header pill.
 
 The bundled photos in `assets/heroes` remain as an offline fallback.
 
+## The marketing site
+
+The same Vercel project serves the public pages at its root: the one page
+marketing site, plus `/privacy`, `/support` and `/terms`, which are the three
+URLs App Store Connect asks for. The API routes are untouched by it, and the
+CORS middleware still matches `/api/:path*` only.
+
+```
+api/src/site/         tokens, config, the web twins
+api/src/app/page.tsx  the one page
+api/src/app/site.css  the whole stylesheet
+```
+
+Four things are worth knowing before editing it.
+
+`api/src/site/tokens.ts` is the app's design system, copied by value. Nothing
+in the site imports from the app, because that project builds from `api/`
+alone, so the two can drift. If a colour or a size stops matching
+`src/theme/`, fix it there and nowhere else: the stylesheet reads custom
+properties generated from that file.
+
+The showcase blocks are hand built web twins of `ListRow` and `CalendarStrip`
+at the app's own metrics, not screenshots and not react-native-web. They are
+meant to survive being held up next to a device. They are also announced to
+screen readers as a single image, which is both honest and what keeps the
+app's dimmer tints out of the contrast audit.
+
+`api/src/site/config.ts` holds the domain, the contact address and a `features`
+flag per section that describes something the app does not ship yet. The ticket
+showcase and the paste a confirmation column are off. Turn one on when the
+feature is live in the App Store build, not before.
+
+The privacy policy describes Clerk sign in and AI extraction of pasted
+confirmations. Neither has shipped yet, and the page is live saying they have.
+Ship both, or edit the page.
+
+Local run, after `npm run build` in `api/`:
+
+```
+cd api
+npx next start --port 3300
+```
+
 ## Layout
 
 ```

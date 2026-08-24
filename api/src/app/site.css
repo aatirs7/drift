@@ -1,0 +1,733 @@
+/*
+  The whole site's styling. Values come from src/site/tokens.ts, injected as
+  custom properties by the root layout, so nothing here is a hardcoded colour
+  or size that the app does not also use.
+
+  Two registers live in this file:
+  - The twins (.row, .day, .cal, .ticket). App metrics, unscaled, so they can be
+    held up next to a device screenshot.
+  - The page (.hero, .show, .detail). Marketing layout, which scales with the
+    viewport the way a web page should.
+*/
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------- type ---- */
+
+.micro {
+  font-size: var(--type-micro-label-size);
+  font-weight: var(--type-micro-label-weight);
+  letter-spacing: var(--type-micro-label-tracking);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin: 0;
+}
+
+/*
+  Page level labels, as opposed to the ones inside the twins.
+
+  The app draws a micro-label at 38% white, which on this background is a 3.1:1
+  contrast ratio. That is fine on a phone held at arm's length and it is not
+  fine as web body content, so the page's own labels step up to the secondary
+  tint. Inside the twins the label keeps the app's value, because the twins are
+  a picture of the app and are exposed to assistive technology as one.
+*/
+.eyebrow {
+  color: var(--text-secondary);
+}
+
+.wordmark {
+  font-size: var(--type-wordmark-size);
+  font-weight: var(--type-wordmark-weight);
+  letter-spacing: var(--type-wordmark-tracking);
+  text-transform: uppercase;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+/*
+  The app's hero title is 30/36. On a wide display the same design wants the
+  same proportions at a larger size, so the ratio stays 1.2 and 30px is the
+  floor, which is exactly what a phone gets.
+*/
+.headline {
+  font-size: clamp(var(--type-hero-title-size), 5.2vw, 56px);
+  line-height: 1.2;
+  font-weight: var(--type-hero-title-weight);
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  margin: 0;
+  text-wrap: balance;
+}
+
+.subline {
+  font-size: clamp(15px, 1.6vw, 18px);
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- page ---- */
+
+.page {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.prose {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 96px 24px 120px;
+}
+
+.prose h1 {
+  font-size: clamp(28px, 4vw, 38px);
+  line-height: 1.2;
+  font-weight: 700;
+  margin: 14px 0 8px;
+}
+
+.prose h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 40px 0 10px;
+}
+
+.prose p,
+.prose li {
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.prose ul {
+  padding-left: 20px;
+  margin: 10px 0;
+}
+
+.prose li {
+  margin-bottom: 8px;
+}
+
+.prose a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.prose .updated {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin-top: 40px;
+}
+
+.back {
+  display: inline-block;
+  margin-bottom: 28px;
+  text-decoration: none;
+}
+
+/* --------------------------------------------------------------- faqs ----- */
+
+.faq {
+  margin-top: 34px;
+  border-top: var(--hairline-width) solid var(--hairline);
+}
+
+.faq-row {
+  padding: 20px 0;
+  border-bottom: var(--hairline-width) solid var(--hairline);
+}
+
+.faq-row h2 {
+  margin: 0 0 6px;
+}
+
+.faq-row p {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- hero ---- */
+
+.hero {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  isolation: isolate;
+}
+
+.hero-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.hero-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Pulls the photo into the app's dark register. The same flat scrim the app
+   lays over every hero. */
+.hero-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--photo-scrim);
+}
+
+/* Keeps the wordmark legible on a bright frame. */
+.hero-top-scrim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 45%;
+  z-index: -1;
+  background: var(--top-scrim);
+}
+
+/* The eleven stop eased fade. A two stop fade leaves a seam. */
+.hero-fade {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 60%;
+  z-index: -1;
+  background: var(--fade);
+}
+
+.hero-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28px 0;
+}
+
+.hero-bar a {
+  text-decoration: none;
+}
+
+.hero-bar .skip {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.hero-body {
+  margin-top: auto;
+  padding-bottom: clamp(56px, 9vh, 96px);
+  max-width: 620px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.hero-body .micro {
+  margin-bottom: 4px;
+}
+
+/* ----------------------------------------------------------- showcases ---- */
+
+.show {
+  padding: clamp(88px, 12vh, 140px) 0;
+}
+
+.show-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 48px;
+  align-items: center;
+}
+
+@media (min-width: 900px) {
+  .show-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 64px;
+  }
+
+  .show-grid.reversed .show-copy {
+    order: 2;
+  }
+}
+
+.show-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+  max-width: 460px;
+}
+
+.show-copy h2 {
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.show-copy p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.show-art {
+  display: flex;
+  justify-content: center;
+}
+
+/* -------------------------------------------------------------- detail ---- */
+
+.details {
+  padding: 0 0 clamp(88px, 12vh, 140px);
+  border-top: var(--hairline-width) solid var(--hairline);
+}
+
+.details-grid {
+  display: grid;
+  gap: 34px;
+  padding-top: clamp(40px, 6vh, 64px);
+}
+
+@media (min-width: 760px) {
+  .details-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 48px;
+  }
+}
+
+.detail p {
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* ------------------------------------------------------------ download ---- */
+
+.download {
+  border-top: var(--hairline-width) solid var(--hairline);
+  padding: clamp(88px, 12vh, 140px) 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  text-align: center;
+}
+
+/* The app's empty state mark: a 46px hairline circle, glyph tinted to
+   tertiary. */
+.glyph-circle {
+  width: 46px;
+  height: 46px;
+  border-radius: 23px;
+  border: var(--hairline-width) solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.glyph-circle img {
+  opacity: 0.38;
+}
+
+.download h2 {
+  font-size: var(--type-empty-title-size);
+  font-weight: var(--type-empty-title-weight);
+  margin: 0;
+}
+
+.badge {
+  display: inline-block;
+  line-height: 0;
+}
+
+.badge img {
+  height: 48px;
+  width: auto;
+}
+
+/* The listing does not exist yet, so the badge is dimmed and inert rather
+   than a link to nowhere. */
+.badge.inert {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.badge-note {
+  font-size: var(--type-row-meta-size);
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.footer {
+  margin-top: clamp(72px, 10vh, 120px);
+  padding: 22px 0 40px;
+  border-top: var(--hairline-width) solid var(--hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.footer a {
+  text-decoration: none;
+}
+
+.footer a:hover {
+  color: var(--text-primary);
+}
+
+.footer .sep {
+  color: var(--text-tertiary);
+}
+
+.footer /*
+  Page level labels, as opposed to the ones inside the twins.
+
+  The app draws a micro-label at 38% white, which on this background is a 3.1:1
+  contrast ratio. That is fine on a phone held at arm's length and it is not
+  fine as web body content, so the page's own labels step up to the secondary
+  tint. Inside the twins the label keeps the app's value, because the twins are
+  a picture of the app and are exposed to assistive technology as one.
+*/
+.eyebrow {
+  color: var(--text-secondary);
+}
+
+.wordmark {
+  opacity: 0.4;
+  font-size: 13px;
+}
+
+/* --------------------------------------------------------------- twins ---- */
+
+/*
+  Below this line the numbers are the app's, in device pixels, and they do not
+  scale with the viewport. That is the point: these blocks are meant to survive
+  being placed next to a device screenshot.
+*/
+
+.phone {
+  position: relative;
+  width: 402px;
+  max-width: 100%;
+  /* The frame hugs what is on the screen. A fixed phone height would leave a
+     third of the frame empty, which reads as a bug rather than as space. */
+  height: auto;
+  border-radius: 46px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--bg);
+  overflow: hidden;
+  box-shadow: 0 40px 80px rgba(0, 0, 0, 0.5);
+}
+
+.phone::after {
+  content: '';
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 104px;
+  height: 30px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.phone-screen {
+  padding: 62px 0 26px;
+  overflow: hidden;
+}
+
+/* A 402px frame does not fit a phone browser, and scaling the frame would stop
+   it being metric identical. Below that width the twins run full bleed, at the
+   same size the app renders them. */
+@media (max-width: 480px) {
+  .phone {
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    width: 100%;
+  }
+
+  .phone::after {
+    display: none;
+  }
+
+  .phone-screen {
+    padding-top: 0;
+  }
+
+  /* Cancel the page gutter so the twin sits edge to edge, which is where the
+     app's own 20pt screen padding is measured from. */
+  .show-art {
+    margin: 0 -24px;
+  }
+}
+
+.row {
+  min-height: var(--row-height);
+  display: flex;
+  align-items: center;
+  padding: 8px var(--screen-pad);
+  border-bottom: var(--hairline-width) solid var(--hairline);
+}
+
+.row.last {
+  border-bottom: 0;
+}
+
+.row-chip {
+  flex: none;
+  width: var(--icon-chip);
+  height: var(--icon-chip);
+  border-radius: calc(var(--icon-chip) / 2);
+  background: var(--icon-circle);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 12px;
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-title {
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  color: var(--text-primary);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-subtitle {
+  font-size: var(--type-row-subtitle-size);
+  font-weight: var(--type-row-subtitle-weight);
+  color: var(--text-secondary);
+  margin: 2px 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-meta {
+  font-size: var(--type-row-meta-size);
+  font-weight: var(--type-row-meta-weight);
+  color: var(--text-tertiary);
+  margin: 0 0 0 12px;
+  text-align: right;
+  flex: none;
+}
+
+.day-head {
+  padding: 0 var(--screen-pad);
+  margin: 0 0 10px;
+}
+
+.cal {
+  margin: 22px var(--screen-pad) 14px;
+  padding-top: 14px;
+  border-top: var(--hairline-width) solid var(--hairline);
+}
+
+.cal-week {
+  position: relative;
+  display: flex;
+  height: 56px;
+}
+
+.cal-day {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.cal-circle {
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-subtitle-weight);
+  color: var(--text-primary);
+}
+
+.cal-day.selected .cal-circle {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* Days inside the trip, shaded the way a date range is shaded in the app's
+   month calendar. */
+.cal-range {
+  position: absolute;
+  top: 24px;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--range-fill);
+}
+
+.cal-day.out .cal-circle,
+.cal-day.out .micro {
+  color: var(--hairline);
+}
+
+/* -------------------------------------------------------------- ticket ---- */
+
+.ticket {
+  width: 402px;
+  max-width: 100%;
+  background: var(--bg-elevated);
+  border: var(--hairline-width) solid var(--hairline);
+  border-radius: 18px;
+  padding: 20px var(--screen-pad) 0;
+}
+
+.ticket-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ticket-head .micro {
+  flex: 1;
+}
+
+.ticket-route {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.ticket-code {
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.ticket-time {
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  color: var(--text-primary);
+  margin: 10px 0 0;
+}
+
+.ticket-city {
+  font-size: var(--type-row-meta-size);
+  color: var(--text-tertiary);
+  margin: 4px 0 0;
+}
+
+.ticket-end {
+  text-align: right;
+}
+
+.ticket-link {
+  flex: 1;
+  height: var(--hairline-width);
+  background: var(--hairline);
+  margin-top: 20px;
+}
+
+.ticket-util {
+  display: flex;
+  margin-top: 20px;
+  border-top: var(--hairline-width) solid var(--hairline);
+}
+
+.ticket-util > div {
+  flex: 1;
+  padding: 14px 0 18px;
+}
+
+.ticket-util p {
+  margin: 6px 0 0;
+  font-size: var(--type-row-subtitle-size);
+  font-weight: var(--type-row-title-weight);
+  color: var(--text-primary);
+}
+
+/* -------------------------------------------------------------- reveal ---- */
+
+/*
+  The only client JS on the site. The `js` class is set by an inline script in
+  the layout, so with scripting off every block is simply visible.
+*/
+.js .reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 620ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    transform 620ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.js .reveal.shown {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js .reveal,
+  .js .reveal.shown {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
