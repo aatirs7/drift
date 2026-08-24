@@ -11,6 +11,12 @@ npx expo start
 
 Press `w` for web, or scan the QR with Expo Go on an iPhone.
 
+First launch runs three intro slides and a sign in screen, then the passcode.
+Neither sign in button authenticates: Clerk is deferred, so both fall through
+to the passcode, which is still the real door. The flag lives in
+`src/lib/onboarding.ts`, and `resetOnboarding()` replays it while working on
+it. On web, clear `drift.onboarded` from localStorage.
+
 The app opens behind a passcode. Phase 1 uses `0707` (see `src/lib/lock.ts`).
 That is a build gate for TestFlight testers, not a security boundary, and Clerk
 replaces it in Phase 2.
@@ -132,6 +138,11 @@ The input flows share their own set, on the same rule:
 | `PillButton` | the white pill that commits a sheet |
 | `InlineCalendar` | scrolled months, `range` and `single` modes, min and max |
 
+Onboarding pages are rows in a horizontal pager, so each one is given an
+explicit pixel width and height. `flex: 1` grows a row along the main axis and
+fights its width, and a percentage height has no definite parent to resolve
+against, which is what leaves the sign in buttons floating mid screen.
+
 `InlineCalendar` draws the range fill as two half width bars behind each day
 rather than one bar per row. That is what lets a range wrap across rows: the
 start fills only its right half, the end only its left, and a run gets rounded
@@ -159,9 +170,10 @@ brings back the seam the technique exists to remove.
 1. UI on seed data. Done.
 2. Next.js API on Vercel, Neon Postgres, Drizzle, Unsplash heroes. Done, except
    Clerk, which is deferred (see Auth below).
-3. Add trip and add item sheets, All Trips, delete actions. Done. Document
-   attachments are still outstanding, and so is the profile sheet beyond the
-   stub in `src/components/ProfileSheet.tsx`.
+3. Add trip and add item sheets, All Trips, delete actions, onboarding. Done.
+   Document attachments are still outstanding, so is real auth behind the sign
+   in screen, and so is the profile sheet beyond the stub in
+   `src/components/ProfileSheet.tsx`.
 
 ## TestFlight
 

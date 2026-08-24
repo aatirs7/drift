@@ -11,6 +11,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { OnboardingGate } from '@/components/OnboardingGate';
 import { PinGate } from '@/components/PinGate';
 import { TripsProvider } from '@/data/store';
 import { colors } from '@/theme/colors';
@@ -41,17 +42,19 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <PinGate>
-        <TripsProvider>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: colors.bg },
-              animation: 'slide_from_right',
-            }}
-          />
-        </TripsProvider>
-      </PinGate>
+      <OnboardingGate>
+        <PinGate>
+          <TripsProvider>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: colors.bg },
+                animation: 'slide_from_right',
+              }}
+            />
+          </TripsProvider>
+        </PinGate>
+      </OnboardingGate>
     </SafeAreaProvider>
   );
 }

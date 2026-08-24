@@ -25,13 +25,32 @@ const heroes = {
   florence: require('../../assets/heroes/florence.jpg'),
 };
 
+/**
+ * Photos with no destination attached. The empty state rotates through them
+ * and onboarding names the three it uses, so reassigning one is a change here
+ * and nowhere else.
+ */
+const unassigned = {
+  mountainDusk: require('../../assets/heroes/empty-mountain-dusk.jpg'),
+  autumnForest: require('../../assets/heroes/empty-autumn-forest.jpg'),
+  blossomNight: require('../../assets/heroes/empty-blossom-night.jpg'),
+  alpenglow: require('../../assets/heroes/empty-alpenglow.jpg'),
+};
+
 /** The empty state rotates through these. */
 export const EMPTY_STATE_HEROES = [
-  require('../../assets/heroes/empty-mountain-dusk.jpg'),
-  require('../../assets/heroes/empty-autumn-forest.jpg'),
-  require('../../assets/heroes/empty-blossom-night.jpg'),
-  require('../../assets/heroes/empty-alpenglow.jpg'),
+  unassigned.mountainDusk,
+  unassigned.autumnForest,
+  unassigned.blossomNight,
+  unassigned.alpenglow,
 ];
+
+/** One photo per onboarding slide. The sign in screen reuses the first. */
+export const ONBOARDING_HEROES = {
+  mountainDusk: unassigned.mountainDusk,
+  autumnForest: unassigned.autumnForest,
+  blossomNight: unassigned.blossomNight,
+};
 
 export const TRIPS: Trip[] = [
   // Current

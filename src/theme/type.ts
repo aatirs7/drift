@@ -27,6 +27,7 @@ export const type = {
   rowTitle: { size: 15, weight: '600', color: 'textPrimary' },
   rowSubtitle: { size: 13, weight: '400', color: 'textSecondary' },
   rowMeta: { size: 12, weight: '400', color: 'textTertiary' },
+  onboardTitle: { size: 33, weight: '700', color: 'textPrimary', lineHeight: 38 },
   sheetValue: { size: 16, weight: '400', color: 'textPrimary' },
   calendarMonth: { size: 15, weight: '600', color: 'textPrimary' },
   calendarWeekday: { size: 12, weight: '400', color: 'textTertiary' },
