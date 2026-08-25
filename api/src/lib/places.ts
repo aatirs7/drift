@@ -29,6 +29,8 @@
  * same interface instead of growing a second one.
  */
 
+import { googlePlacesProvider } from './placesGoogle';
+
 /** What the caller is looking for. 'destination' is for city search later. */
 export const placeCategories = [
   'food',
@@ -780,6 +782,8 @@ export const stubPlacesProvider: PlacesProvider = {
 export function getPlacesProvider(): PlacesProvider {
   const name = process.env.PLACES_PROVIDER?.trim().toLowerCase();
   switch (name) {
+    case 'google':
+      return googlePlacesProvider;
     case undefined:
     case '':
     case 'stub':

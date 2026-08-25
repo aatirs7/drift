@@ -1,0 +1,73 @@
+import { readLinkToken } from '@/lib/links';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const MEDIA_MAX_PX = 1200;
+
+/**
+ * One place photo, fetched with our key and handed on without it.
+ *
+ * A photo cannot be hotlinked the way an Unsplash photo can: Google's media
+ * endpoint needs the API key, and the key is server side only, so putting it
+ * in a URL the app renders would inline it into the bundle and break rule 7.
+ * An `Image` cannot send an Authorization header either, which is the same
+ * hole the document links exist to close, so this uses the same device: a
+ * signed token in the query naming exactly one photo.
+ *
+ * The trick that keeps the key private is `skipHttpRedirect`. Asked that way,
+ * Google answers with JSON containing a signed image URL of its own rather
+ * than redirecting to the bytes, and that URL carries no key of ours. We then
+ * redirect to it, so the image is served straight from Google to the device
+ * and never through this function.
+ *
+ * No `requireAuth`, deliberately, for the same reason the document file route
+ * has none: the caller is an image loader, and the token is what it presents
+ * instead of a header. Every failure is a 404, so a probing request cannot
+ * tell a bad signature from an expired one from a photo that does not exist.
+ */
+export async function GET(request: Request) {
+  const params = new URL(request.url).searchParams;
+  const ref = params.get('ref');
+  const token = params.get('token');
+  if (!ref || !token) return notFound();
+
+  // The token names this photo and no other, so a valid token for one photo
+  // cannot be edited into a request for another.
+  if (!readLinkToken(token, ref)) return notFound();
+
+  const key = process.env.GOOGLE_PLACES_API_KEY?.trim();
+  if (!key) return notFound();
+
+  try {
+    const media = new URL(`https://places.googleapis.com/v1/${ref}/media`);
+    media.searchParams.set('maxHeightPx', String(MEDIA_MAX_PX));
+    media.searchParams.set('skipHttpRedirect', 'true');
+
+    const response = await fetch(media, {
+      headers: { 'X-Goog-Api-Key': key },
+      cache: 'no-store',
+    });
+    if (!response.ok) return notFound();
+
+    const body = (await response.json()) as { photoUri?: string };
+    if (!body.photoUri) return notFound();
+
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: body.photoUri,
+        // The signed URL behind this expires, so nothing may keep the
+        // redirect. The image it points at is cached by the device normally.
+        'Cache-Control': 'no-store, private',
+      },
+    });
+  } catch (error) {
+    console.error('[drift-api] place photo failed', error);
+    return notFound();
+  }
+}
+
+function notFound(): Response {
+  return new Response('Not found', { status: 404 });
+}

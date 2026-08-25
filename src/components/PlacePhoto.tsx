@@ -57,7 +57,7 @@ export function PlacePhoto({ photoRef, style, radius = 14, children }: Props) {
 
     // Decode before swapping. Without this the frame shows the placeholder,
     // then the photo's own load, which is two transitions where there is one.
-    void Image.prefetch(uri, { cachePolicy: 'memory-disk', headers: source.headers })
+    void Image.prefetch(uri, { cachePolicy: 'memory-disk' })
       .then((ok) => {
         if (!cancelled && ok) setReady(uri);
       })
@@ -69,16 +69,15 @@ export function PlacePhoto({ photoRef, style, radius = 14, children }: Props) {
     return () => {
       cancelled = true;
     };
-    // Keyed on the URL alone. `source` is rebuilt on every render, and the
-    // headers behind it only change with the signed in account, which
-    // remounts everything above this anyway.
+    // Keyed on the URL alone, which already carries the token that authorises
+    // it, so there is nothing else about the request that can change.
   }, [uri]);
 
   return (
     <View style={[styles.frame, { borderRadius: radius }, style]}>
       {ready && source ? (
         <Image
-          source={{ uri: ready, headers: source.headers }}
+          source={{ uri: ready }}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           transition={220}

@@ -331,21 +331,18 @@ export function completePlanSession(sessionId: string) {
  * does. The bearer token rides in a header rather than the query string
  * because expo-image can send headers and a URL ends up in logs and caches.
  *
- * Null today for every place, because Google Places is not wired and the
- * server sends no references. Every surface that would show a photo draws its
- * monochrome field instead, and none of them needs to change when one lands.
+ * Null whenever the provider has no photograph to offer, in which case every
+ * surface that would show one draws its monochrome field instead. The stub
+ * provider answers null for everything, so that is the whole app until a real
+ * provider is configured.
  */
-export function placePhotoSource(
-  photoRef: string | null | undefined
-): { uri: string; headers: Record<string, string> } | null {
+export function placePhotoSource(photoRef: string | null | undefined): { uri: string } | null {
   if (!photoRef || !isApiConfigured()) return null;
-  return {
-    uri: `${BASE_URL}/api/plan/photo?ref=${encodeURIComponent(photoRef)}`,
-    headers: {
-      Authorization: `Bearer ${API_KEY}`,
-      'X-Drift-Owner': currentOwner(),
-    },
-  };
+  // Already a path on our API with its own signed token in it, because an
+  // Image cannot send an Authorization header. All that is missing is where
+  // the API lives. A reference that is somehow absolute is left alone.
+  const uri = photoRef.startsWith('http') ? photoRef : `${BASE_URL}${photoRef}`;
+  return { uri };
 }
 
 export function createDocument(

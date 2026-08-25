@@ -46,12 +46,22 @@ function sign(payload: string, key: string): string {
   return base64url(createHmac('sha256', key).update(payload).digest());
 }
 
+/**
+ * How long a place photo link lives.
+ *
+ * Much longer than a document link, because it is worth much less and has to
+ * survive much more. It names one photo of one public place, which anyone can
+ * see on a map; and a planning session can be resumed days after the hand was
+ * dealt, so a five minute token would leave a resumed feed full of holes.
+ */
+export const PHOTO_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
 /** A token for one document, valid for LINK_TTL_MS. Null if unconfigured. */
-export function issueLinkToken(id: string, now = Date.now()): string | null {
+export function issueLinkToken(id: string, now = Date.now(), ttl = LINK_TTL_MS): string | null {
   const key = secret();
   if (!key) return null;
 
-  const payload = base64url(JSON.stringify({ id, exp: now + LINK_TTL_MS } satisfies Payload));
+  const payload = base64url(JSON.stringify({ id, exp: now + ttl } satisfies Payload));
   return `${payload}.${sign(payload, key)}`;
 }
 
