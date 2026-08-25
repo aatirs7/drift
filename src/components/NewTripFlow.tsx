@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { ChevronLeft, Mic, Search } from "lucide-react-native";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { ImageSourcePropType } from "react-native";
 import {
   KeyboardAvoidingView,
@@ -19,7 +19,9 @@ import { type Destination, searchLocalDestinations } from "@/data/destinations";
 import { ONBOARDING_HEROES } from "@/data/seed";
 import { isApiConfigured, searchDestinations } from "@/lib/api";
 import type { DateString } from "@/data/types";
+import { TASTE_CHIPS, composeTaste } from "@/data/tasteChips";
 import { todayString } from "@/lib/dates";
+import { useDictation } from "@/lib/dictation";
 import { colors } from "@/theme/colors";
 import {
   PHOTO_SCRIM,
@@ -63,57 +65,6 @@ type Props = {
 const EMPTY_RANGE: CalendarRange = { start: null, end: null };
 
 type Stage = "where" | "when" | "taste";
-
-/**
- * Three ways to start the sentence, for anyone who would rather not.
- *
- * Each writes a full phrase into the field rather than a tag, because what is
- * stored is sent to the model as prose. They are starting points and stay
- * editable: the whole value of this screen is that the words are the
- * traveller's own.
- */
-const TASTE_CHIPS = [
-  {
-    label: "Food first",
-    text: "Food first. Markets, small places, one proper dinner.",
-  },
-  {
-    label: "Big sights",
-    text: "The big sights, and time to actually look at them.",
-  },
-  {
-    label: "Slow and local",
-    text: "Slow and local. Neighbourhoods, coffee, no rushing.",
-  },
-  {
-    label: "First time here",
-    text: "First time here. The things everyone says not to miss.",
-  },
-  {
-    label: "Been before",
-    text: "Been before. Skip the obvious, show me what I missed.",
-  },
-  {
-    label: "Outdoors",
-    text: "Outdoors. Walks, water, parks, somewhere with a view.",
-  },
-  {
-    label: "Art and history",
-    text: "Art and history. Museums, old streets, one good gallery.",
-  },
-  {
-    label: "Night out",
-    text: "A proper night out. Late food, bars, somewhere with music.",
-  },
-  {
-    label: "With kids",
-    text: "With kids. Short days, easy walking, somewhere to run around.",
-  },
-  {
-    label: "On a budget",
-    text: "On a budget. Cheap eats, free sights, nothing precious.",
-  },
-];
 
 /**
  * The backdrop for every stage.
@@ -160,6 +111,28 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
   // iOS keyboard already has a microphone, and a second speech stack would be
   // a permission prompt and a dependency to say the same thing.
   const tasteInput = useRef<TextInput | null>(null);
+  const dictation = useDictation(taste, setTaste);
+  /**
+   * Which chips are on.
+   *
+   * The composed sentence is the field's value while any are selected, and
+   * typing takes over: an edit no longer matches the selection, so the
+   * selection clears rather than fighting the cursor for the field.
+   */
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+
+  function toggleChip(label: string) {
+    const next = new Set(picked);
+    if (next.has(label)) next.delete(label);
+    else next.add(label);
+    setPicked(next);
+    setTaste(composeTaste(next));
+  }
+
+  function typeTaste(text: string) {
+    setTaste(text);
+    if (picked.size > 0) setPicked(new Set());
+  }
 
   // Reset on open, so the closing animation plays over what the user had.
   useEffect(() => {
@@ -170,6 +143,7 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
     setRange(EMPTY_RANGE);
     setResults([]);
     setTaste("");
+    setPicked(new Set());
     setSaving(false);
   }, [visible]);
 
@@ -212,11 +186,13 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
     return () => clearTimeout(timer);
   }, [query, destination]);
 
-  function choose(picked: Destination) {
+  // Stable, so the memoized results list is not rebuilt by a new function
+  // identity on every keystroke, which would undo the point of memoizing it.
+  const choose = useCallback((picked: Destination) => {
     setDestination(picked);
     setQuery(`${picked.city}, ${picked.country}`);
     setStage("when");
-  }
+  }, []);
 
   /**
    * Create the trip, and leave.
@@ -321,23 +297,7 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
                 />
               </View>
 
-              {results.map((result) => (
-                <Pressable
-                  key={`${result.city}-${result.country}`}
-                  onPress={() => choose(result)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${result.city}, ${result.country}`}
-                  style={({ pressed }) => [
-                    styles.result,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={t("sheetValue")} numberOfLines={1}>
-                    {result.city}
-                    <Text style={styles.country}>{`, ${result.country}`}</Text>
-                  </Text>
-                </Pressable>
-              ))}
+              <SearchResults results={results} onChoose={choose} />
             </View>
           ) : stage === "when" ? (
             <View style={styles.body}>
@@ -403,16 +363,19 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
                   <FieldInput
                     inputRef={tasteInput}
                     value={taste}
-                    onChangeText={setTaste}
+                    onChangeText={typeTaste}
                     placeholder="First time in Japan, food obsessed, one slow day"
                     multiline
                   />
                 </View>
                 <Pressable
-                  onPress={() => tasteInput.current?.focus()}
+                  onPress={dictation.toggle}
                   hitSlop={12}
                   accessibilityRole="button"
-                  accessibilityLabel="Dictate"
+                  accessibilityLabel={
+                    dictation.listening ? "Stop dictating" : "Dictate"
+                  }
+                  accessibilityState={{ selected: dictation.listening }}
                   style={({ pressed }) => [
                     styles.mic,
                     pressed && styles.pressed,
@@ -421,10 +384,18 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
                   <Mic
                     size={ICON_SIZE}
                     strokeWidth={ICON_STROKE}
-                    color={colors.textTertiary}
+                    color={
+                      dictation.listening ? colors.accent : colors.textTertiary
+                    }
                   />
                 </Pressable>
               </View>
+
+              {dictation.problem ? (
+                <Text style={[t("rowMeta"), styles.dictationNote]}>
+                  {dictation.problem}
+                </Text>
+              ) : null}
 
               {/* Somewhere to start for anyone who does not want to write. Each
                   fills the field and stays editable, because the point is the
@@ -434,8 +405,11 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
                   <View key={chip.label} style={styles.chip}>
                     <PillButton
                       label={chip.label}
-                      onPress={() => setTaste(chip.text)}
-                      variant="outline"
+                      onPress={() => toggleChip(chip.label)}
+                      // Filled when it is on. An outline pill that is selected
+                      // and an outline pill that is not have to look like two
+                      // different things, and the app only has one accent.
+                      variant={picked.has(chip.label) ? "solid" : "outline"}
                       compact
                     />
                   </View>
@@ -479,6 +453,47 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
  * falls out of step with the native text field, and that is what made letters
  * appear to glitch while typing a destination.
  */
+/**
+ * The search results, memoized away from the typing.
+ *
+ * A controlled TextInput re-renders its whole tree on every keystroke, and
+ * this tree contains a modal, two eleven stop gradients and, once results
+ * arrive, a list of rows. When that work does not finish inside a frame the
+ * native field and React's idea of the value drift apart, and the letters
+ * appear to stutter and jump as they are typed.
+ *
+ * The backdrop was memoized for this reason once already. This is the other
+ * half: the rows only change when the results change, so they are only rebuilt
+ * when the results change, and a keystroke that finds the same list does
+ * almost no work at all.
+ */
+const SearchResults = memo(function SearchResults({
+  results,
+  onChoose,
+}: {
+  results: Destination[];
+  onChoose: (picked: Destination) => void;
+}) {
+  return (
+    <>
+      {results.map((result) => (
+        <Pressable
+          key={`${result.city}-${result.country}`}
+          onPress={() => onChoose(result)}
+          accessibilityRole="button"
+          accessibilityLabel={`${result.city}, ${result.country}`}
+          style={({ pressed }) => [styles.result, pressed && styles.pressed]}
+        >
+          <Text style={t("sheetValue")} numberOfLines={1}>
+            {result.city}
+            <Text style={styles.country}>{`, ${result.country}`}</Text>
+          </Text>
+        </Pressable>
+      ))}
+    </>
+  );
+});
+
 const Backdrop = memo(function Backdrop({
   stage,
   height,
@@ -633,8 +648,17 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.hairline,
   },
   mic: {
-    marginLeft: 12,
-    paddingTop: 2,
+    width: 44,
+    height: 44,
+    marginLeft: 4,
+    marginRight: -10,
+    marginTop: -10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dictationNote: {
+    paddingHorizontal: SCREEN_PAD,
+    paddingTop: 10,
   },
   chips: {
     flexDirection: "row",

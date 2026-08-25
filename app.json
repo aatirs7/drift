@@ -63,6 +63,13 @@
         {
           "photosPermission": "Drift attaches photos you choose to a trip, so your tickets and bookings travel with it."
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Drift listens only while you hold the microphone, so you can say what kind of trip this is instead of typing it.",
+          "speechRecognitionPermission": "Drift turns what you say into the words in the box, so you can describe a trip out loud."
+        }
       ]
     ],
     "experiments": {

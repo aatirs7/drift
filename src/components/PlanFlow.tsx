@@ -27,6 +27,7 @@ import type {
   TravelMode,
 } from '@/data/planBlocks';
 import { PLAN_FIXTURES, fixtureDetail, isPlanFixture } from '@/data/planFixture';
+import { TASTE_CHIPS, composeTaste } from '@/data/tasteChips';
 import type { NewItemInput } from '@/data/store';
 import type { DateString, Trip, TripItem } from '@/data/types';
 import {
@@ -38,6 +39,7 @@ import {
   updateTripTaste,
 } from '@/lib/api';
 import { formatLongDate, weekdayLong } from '@/lib/dates';
+import { useDictation } from '@/lib/dictation';
 import { iconForType } from '@/lib/icons';
 import { openInMaps } from '@/lib/maps';
 import type { PlanEvent } from '@/lib/planStream';
@@ -51,7 +53,7 @@ import {
 } from '@/lib/planStream';
 import { DOT } from '@/lib/trips';
 import { colors } from '@/theme/colors';
-import { easedGradientColors, easedGradientLocations } from '@/theme/gradient';
+import { PHOTO_SCRIM, easedGradientColors, easedGradientLocations } from '@/theme/gradient';
 import {
   CHECK_CIRCLE,
   CHIP_HEIGHT,
@@ -127,12 +129,6 @@ type Props = {
 };
 
 /** Fills the input and stays editable. Not a filter, a first sentence. */
-const QUICK_STARTS: { label: string; phrase: string }[] = [
-  { label: 'Food crawl', phrase: 'A food crawl. Small places, lots of stops, nothing formal.' },
-  { label: 'Classic sights', phrase: 'The classic sights. The things I would regret missing.' },
-  { label: 'Off the path', phrase: 'Off the path. Quiet corners, nothing anyone photographs.' },
-];
-
 /** What the connector line says. The wire's modes, in the user's words. */
 const TRAVEL_WORDS: Record<TravelMode, string> = {
   walk: 'walk',
@@ -165,6 +161,25 @@ export function PlanFlow({
   /** The intent stage's draft, and the results stage's edit draft. */
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState(false);
+  /** Which chips are on. The composed sentence is the draft while any are. */
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  /** The pick set the rows on screen were arranged from. See onArrange. */
+  const arranged = useRef<string | null>(null);
+  const dictation = useDictation(draft, setDraft);
+
+  function toggleChip(label: string) {
+    const next = new Set(chosen);
+    if (next.has(label)) next.delete(label);
+    else next.add(label);
+    setChosen(next);
+    setDraft(composeTaste(next));
+  }
+
+  /** Typing takes over from the chips rather than fighting them. */
+  function typeDraft(text: string) {
+    setDraft(text);
+    if (chosen.size > 0) setChosen(new Set());
+  }
 
   const [cards, setCards] = useState<SuggestionCardBlock[]>([]);
   const [picks, setPicks] = useState<PlanPick[]>([]);
@@ -346,6 +361,8 @@ export function PlanFlow({
     }
 
     setDraft('');
+    setChosen(new Set());
+    arranged.current = null;
     setEditing(false);
     setOpen(null);
     setRows([]);
@@ -565,9 +582,12 @@ export function PlanFlow({
             <Intent
               subtitle={subtitle}
               draft={draft}
-              onDraft={setDraft}
+              onDraft={typeDraft}
               inputRef={input}
               anchor={anchor}
+              picked={chosen}
+              onChip={toggleChip}
+              dictation={dictation}
               onSuggest={startSuggest}
               bottom={insets.bottom}
             />
@@ -591,7 +611,22 @@ export function PlanFlow({
               }}
               onArrange={() => {
                 setStage('arrange');
-                arrange(picks.map((pick) => pick.placeId), false);
+                /*
+                  Only think about it again if there is something new to think
+                  about.
+
+                  Going back to change your mind and then forward again without
+                  changing it used to re-sequence the identical day, which
+                  costs a model call and, worse, can come back arranged
+                  differently. A day that reshuffles itself because you looked
+                  at the cards again is a day you stop trusting. The signature
+                  is the picks in order, so adding, removing or reordering one
+                  asks again and nothing else does.
+                */
+                const ids = picks.map((pick) => pick.placeId);
+                if (rows.length > 0 && arranged.current === ids.join('|')) return;
+                arranged.current = ids.join('|');
+                arrange(ids, false);
               }}
               pickCount={picks.length}
               bottom={insets.bottom}
@@ -642,6 +677,9 @@ function Intent({
   onDraft,
   inputRef,
   anchor,
+  picked,
+  onChip,
+  dictation,
   onSuggest,
   bottom,
 }: {
@@ -650,6 +688,9 @@ function Intent({
   onDraft: (text: string) => void;
   inputRef: React.RefObject<TextInput | null>;
   anchor: TripItem | undefined;
+  picked: Set<string>;
+  onChip: (label: string) => void;
+  dictation: ReturnType<typeof useDictation>;
   onSuggest: () => void;
   bottom: number;
 }) {
@@ -674,24 +715,31 @@ function Intent({
           is recorded or sent anywhere by this app.
         */}
         <Pressable
-          onPress={() => inputRef.current?.focus()}
+          onPress={dictation.toggle}
           hitSlop={12}
           accessibilityRole="button"
-          accessibilityLabel="Dictate"
+          accessibilityLabel={dictation.listening ? 'Stop dictating' : 'Dictate'}
+          accessibilityState={{ selected: dictation.listening }}
           style={({ pressed }) => [styles.mic, pressed && styles.pressed]}
         >
-          <Mic size={ICON_SIZE} strokeWidth={ICON_STROKE} color={colors.textTertiary} />
+          <Mic
+            size={ICON_SIZE}
+            strokeWidth={ICON_STROKE}
+            color={dictation.listening ? colors.accent : colors.textTertiary}
+          />
         </Pressable>
       </View>
 
       <View style={styles.chips}>
-        {QUICK_STARTS.map((quick) => (
+        {TASTE_CHIPS.map((chip) => (
           <PillButton
-            key={quick.label}
-            label={quick.label}
+            key={chip.label}
+            label={chip.label}
             compact
-            variant="outline"
-            onPress={() => onDraft(quick.phrase)}
+            // Filled when it is on, because a selected outline pill and an
+            // unselected one have to look like two different things.
+            variant={picked.has(chip.label) ? 'solid' : 'outline'}
+            onPress={() => onChip(chip.label)}
           />
         ))}
       </View>
@@ -923,7 +971,17 @@ function useThinkingPhase(busy: boolean): string {
   return label;
 }
 
-const CARD_HEIGHT = 260;
+/**
+ * Tall enough that two and a half fit on a screen.
+ *
+ * The half is the point: a third card peeking under the fold is the only
+ * thing telling anyone the deck continues, and a feed of finite cards with no
+ * visible edge reads as a feed that has ended.
+ */
+const CARD_HEIGHT = 310;
+const CARD_RADIUS = 16;
+/** Where the writing begins, and so how much of the card resolves to black. */
+const CARD_FADE = '58%';
 
 /**
  * A card that has not arrived yet.
@@ -985,60 +1043,9 @@ function Card({
   onToggle: () => void;
   onOpen: () => void;
 }) {
-  const meta = [card.area, card.opensAt ? `Opens ${card.opensAt}` : null]
-    .filter(Boolean)
-    .join(` ${DOT} `);
-
-  /*
-    With no photograph, this is not a photo card.
-
-    Reserving the full photo height for a field of nothing gave each card a
-    260pt void with the writing pushed to the bottom of it, and three cards
-    filled a screen while saying less than three rows would. Until a provider
-    supplies photographs, a card is the writing, in a bordered block, at the
-    height its own content asks for. The moment photoRef is a string this
-    turns back into the photo led card it was designed as, with no other
-    change anywhere.
-  */
-  if (!card.photoRef) {
-    return (
-      <Pressable
-        onPress={onOpen}
-        accessibilityRole="button"
-        accessibilityLabel={card.name}
-        style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-      >
-        <View style={styles.flatCard}>
-          <View style={styles.flatText}>
-            <Text style={t('cardTitle')} numberOfLines={1}>
-              {card.name}
-            </Text>
-            <Text style={[t('cardBody'), styles.cardLine]} numberOfLines={2}>
-              {card.description}
-            </Text>
-            {meta ? (
-              <Text style={[t('rowMeta'), styles.cardMeta]} numberOfLines={1}>
-                {meta}
-              </Text>
-            ) : null}
-          </View>
-
-          <Pressable
-            onPress={onToggle}
-            hitSlop={14}
-            accessibilityRole="button"
-            accessibilityLabel={checked ? `Remove ${card.name}` : `Add ${card.name}`}
-            accessibilityState={{ selected: checked }}
-            style={({ pressed }) => [styles.flatCheck, pressed && styles.pressed]}
-          >
-            <View style={[styles.check, checked && styles.checkOn]}>
-              {checked ? <Check size={13} strokeWidth={2.5} color={colors.bg} /> : null}
-            </View>
-          </Pressable>
-        </View>
-      </Pressable>
-    );
-  }
+  // The area is always said. The opening time is said only when the provider
+  // gave one, rather than leaving a separator with nothing after it.
+  const meta = card.opensAt ? `${card.area} ${DOT} Opens ${card.opensAt}` : card.area;
 
   return (
     <Pressable
@@ -1047,32 +1054,48 @@ function Card({
       accessibilityLabel={card.name}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
-      <PlacePhoto photoRef={card.photoRef} style={styles.cardPhoto} radius={16}>
-        <LinearGradient
-          colors={easedGradientColors}
-          locations={easedGradientLocations}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={styles.cardFade}
-        />
+      <View style={styles.cardFrame}>
+        <PlacePhoto photoRef={card.photoRef} style={StyleSheet.absoluteFill} radius={CARD_RADIUS}>
+          {/*
+            The photograph resolves to black by the bottom edge of the card.
+
+            The same eleven stop curve the hero photos use, for the same
+            reason: a two stop fade leaves a visible seam, and a seam across a
+            card is more obvious than one across a hero rather than less. The
+            writing sits entirely inside the resolved part, so a name is read
+            against black and never against whatever the photograph happened
+            to contain.
+          */}
+          <LinearGradient
+            colors={easedGradientColors}
+            locations={easedGradientLocations}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={styles.cardFade}
+          />
+        </PlacePhoto>
 
         <View style={styles.cardText}>
           <Text style={t('cardTitle')} numberOfLines={1}>
             {card.name}
           </Text>
-          <Text style={[t('cardBody'), styles.cardLine]} numberOfLines={2}>
+          <Text
+            style={[t('cardBody'), styles.cardLine]}
+            numberOfLines={2}
+            ellipsizeMode="tail"
+          >
             {card.description}
           </Text>
-          {meta ? (
-            <Text style={[t('rowMeta'), styles.cardMeta]} numberOfLines={1}>
-              {meta}
-            </Text>
-          ) : null}
+          <Text style={[t('rowMeta'), styles.cardMeta]} numberOfLines={1}>
+            {meta}
+          </Text>
         </View>
 
         {/*
-          A control here rather than a state indicator, unlike ListRow's, so it
-          carries its own press and stops the card opening underneath it.
+          A control rather than a state indicator, unlike ListRow's, so it
+          carries its own press and stops the card opening underneath it. It
+          sits in the resolved black at the bottom right, in the same place on
+          every card whatever the writing above it runs to.
         */}
         <Pressable
           onPress={onToggle}
@@ -1086,7 +1109,7 @@ function Card({
             {checked ? <Check size={13} strokeWidth={2.5} color={colors.bg} /> : null}
           </View>
         </Pressable>
-      </PlacePhoto>
+      </View>
     </Pressable>
   );
 }
@@ -1202,26 +1225,51 @@ function Detail({
                 end={{ x: 0.5, y: 1 }}
                 style={styles.detailFade}
               />
+              <View style={styles.stripCaption}>
+                <Text style={t('cardTitle')} numberOfLines={2}>
+                  {card.name}
+                </Text>
+                {tag ? (
+                  <Text style={[t('rowMeta'), styles.detailTag]} numberOfLines={1}>
+                    {tag}
+                  </Text>
+                ) : null}
+              </View>
             </PlacePhoto>
 
             {shownPhotos.length > 1 ? (
               <View style={styles.stripSide}>
                 {shownPhotos.slice(1, 3).map((ref) => (
-                  <PlacePhoto key={ref} photoRef={ref} style={styles.stripSmall} radius={0} />
+                  <PlacePhoto key={ref} photoRef={ref} style={styles.stripSmall} radius={0}>
+                    {/* Darkened a little, so the large one stays the subject. */}
+                    <View style={styles.stripDim} />
+                  </PlacePhoto>
                 ))}
               </View>
             ) : null}
           </View>
         ) : null}
 
+        {shownPhotos.length === 0 ? (
+          <View style={styles.detailHead}>
+            <Text style={t('heroTitle')}>{card.name}</Text>
+            {tag ? (
+              <Text style={[t('rowMeta'), styles.detailTag]} numberOfLines={1}>
+                {tag}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
         <View style={styles.detailBody}>
-          <Text style={t('heroTitle')}>{card.name}</Text>
-          {tag ? (
-            <Text style={[t('rowMeta'), styles.detailTag]} numberOfLines={1}>
-              {tag}
-            </Text>
-          ) : null}
-          <Text style={[t('cardBody'), styles.detailLine]}>{card.description}</Text>
+          {/*
+            The name is under the strip rather than on it when there is no
+            photograph to sit on, which is the only case where the fade has
+            nothing behind it.
+          */}
+          <Text style={[t('cardBody'), styles.detailLine]} numberOfLines={3}>
+            {card.description}
+          </Text>
         </View>
 
         <InfoRow label="Hours" value={place?.hours ?? null} loading={loading} />
@@ -1280,6 +1328,9 @@ function Detail({
         <PillButton
           label={added ? 'Added' : 'Add to day'}
           variant={added ? 'outline' : 'solid'}
+          glyph={
+            added ? <Check size={15} strokeWidth={2.5} color={colors.textPrimary} /> : undefined
+          }
           onPress={onToggle}
         />
       </View>
@@ -1661,9 +1712,21 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 12,
   },
+  // A real target, not a glyph.
+  //
+  // Fourteen points of icon is not something a thumb can reliably hit, and it
+  // was sitting hard against the edge of the field, so half of what could be
+  // aimed at was outside it. Forty four square is the smallest control anyone
+  // should be asked to tap, and the negative margin keeps the glyph optically
+  // where it was while the target grows around it.
   mic: {
     alignSelf: 'flex-end',
-    marginTop: 6,
+    width: 44,
+    height: 44,
+    marginRight: -10,
+    marginTop: -4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chips: {
     flexDirection: 'row',
@@ -1723,7 +1786,14 @@ const styles = StyleSheet.create({
   },
   card: {
     paddingHorizontal: SCREEN_PAD,
-    marginBottom: 14,
+    marginBottom: 16,
+  },
+  cardFrame: {
+    height: CARD_HEIGHT,
+    borderRadius: CARD_RADIUS,
+    overflow: 'hidden',
+    backgroundColor: colors.iconCircle,
+    justifyContent: 'flex-end',
   },
   flatCard: {
     flexDirection: 'row',
@@ -1755,6 +1825,7 @@ const styles = StyleSheet.create({
   cardFade: {
     pointerEvents: 'none',
     position: 'absolute',
+    top: CARD_FADE,
     left: 0,
     right: 0,
     bottom: 0,
@@ -1805,6 +1876,25 @@ const styles = StyleSheet.create({
   },
   stripSmall: {
     flex: 1,
+  },
+  stripDim: {
+    pointerEvents: 'none',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: PHOTO_SCRIM,
+  },
+  stripCaption: {
+    position: 'absolute',
+    left: SCREEN_PAD,
+    right: 12,
+    bottom: 12,
+  },
+  detailHead: {
+    paddingHorizontal: SCREEN_PAD,
+    paddingTop: 16,
   },
   chipRow: {
     paddingHorizontal: SCREEN_PAD,
