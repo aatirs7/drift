@@ -57,9 +57,15 @@ export async function GET(request: Request) {
       status: 302,
       headers: {
         Location: body.photoUri,
-        // The signed URL behind this expires, so nothing may keep the
-        // redirect. The image it points at is cached by the device normally.
-        'Cache-Control': 'no-store, private',
+        // Cacheable, and that is the point.
+        //
+        // `no-store` here meant the image loader asked this function again on
+        // every single render, and a redirect it is forbidden to keep is a
+        // redirect it must re-request before it can even consult its own cache
+        // for the bytes. An hour is comfortably inside the life of the signed
+        // URL this points at, and private keeps it out of shared caches, since
+        // the token in the request names one photo for one caller.
+        'Cache-Control': 'private, max-age=3600',
       },
     });
   } catch (error) {

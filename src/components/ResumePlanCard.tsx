@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { PlanSessionSummary } from '@/data/planBlocks';
+import { placePhotoSource } from '@/lib/api';
 import { colors } from '@/theme/colors';
 import { ICON_STROKE, SCREEN_PAD } from '@/theme/layout';
 import { t } from '@/theme/type';
@@ -53,9 +54,9 @@ export function ResumePlanCard({ session, onPress, onLongPress }: Props) {
         <View style={styles.thumbs}>
           {thumbs.map((pick) => (
             <View key={pick.placeId} style={styles.thumb}>
-              {pick.photoRef ? (
+              {placePhotoSource(pick.photoRef) ? (
                 <Image
-                  source={{ uri: pick.photoRef }}
+                  source={{ uri: placePhotoSource(pick.photoRef)?.uri }}
                   style={StyleSheet.absoluteFill}
                   contentFit="cover"
                   transition={160}

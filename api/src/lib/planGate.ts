@@ -217,9 +217,33 @@ async function ensureOpenCheck(
   const cached = ledger.openChecks.get(key);
   if (cached) return cached;
 
+  // Answer from the search result when we have one.
+  //
+  // A text search already returns opening hours, and a candidate keeps them,
+  // so verifying a place we just found is free. Asking the provider again is a
+  // separately billed Place Details lookup per candidate, which was quietly
+  // the single largest line in a planning session: twelve of them to re-learn
+  // what twelve candidates already told us.
+  //
+  // The provider is still asked for an id that never came from a search in
+  // this run, which is exactly the case the gate exists to catch, and it will
+  // be dropped for want of provenance anyway.
+  const known = ledger.verified.get(placeId);
+  if (known && known.hoursByDay.length === 7) {
+    const hours = known.hoursByDay[googleDayOf(date)] ?? null;
+    const check: OpenCheck = hours === null ? { open: false, hours: null } : { open: true, hours };
+    ledger.openChecks.set(key, check);
+    return check;
+  }
+
   const check = await ledger.provider.checkOpen(placeId, date);
   ledger.openChecks.set(key, check);
   return check;
+}
+
+/** Sunday is 0, matching the seven day table a candidate carries. */
+function googleDayOf(isoDate: string): number {
+  return new Date(`${isoDate}T00:00:00Z`).getUTCDay();
 }
 
 export type Verdict =

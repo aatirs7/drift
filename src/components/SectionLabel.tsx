@@ -10,12 +10,28 @@ type Props = {
   onActionPress?: () => void;
   /** First section after a hero does not need the full gap above it. */
   flush?: boolean;
+  /**
+   * Centres the label.
+   *
+   * The app is left aligned everywhere it is listing things, because a left
+   * edge is what makes a list scannable. The planner's full screen surfaces
+   * are not lists: they are one thing at a time, and a heading pinned to the
+   * left of an otherwise centred screen reads as a stray label. Only those
+   * pass this.
+   */
+  center?: boolean;
 };
 
 /** CURRENT TRIP, UPCOMING, PAST TRIPS, OTHER DOCUMENTS. */
-export function SectionLabel({ label, action, onActionPress, flush = false }: Props) {
+export function SectionLabel({
+  label,
+  action,
+  onActionPress,
+  flush = false,
+  center = false,
+}: Props) {
   return (
-    <View style={[styles.row, flush && styles.flush]}>
+    <View style={[styles.row, flush && styles.flush, center && styles.center]}>
       <Text style={t('microLabel')}>{label}</Text>
       {action ? (
         <Pressable
@@ -41,6 +57,9 @@ const styles = StyleSheet.create({
   },
   flush: {
     marginTop: 0,
+  },
+  center: {
+    justifyContent: 'center',
   },
   pressed: {
     opacity: 0.55,

@@ -174,15 +174,15 @@ function hhmm(point: GooglePeriodPoint | undefined): string | null {
  * landmarks have no gate and no hours, and calling those closed would drop
  * exactly the places a day is usually built around.
  */
-function hoursForDay(place: GooglePlace, isoDate: string): OpenCheck {
+function hoursForGoogleDay(place: GooglePlace, day: number): string | null {
   const periods = place.regularOpeningHours?.periods;
-  if (!periods || periods.length === 0) {
-    return { open: true, hours: place.regularOpeningHours ? null : 'open 24 hours' };
-  }
+  // No periods at all is open ended rather than closed: plenty of landmarks
+  // have no gate and no hours, and calling those closed would drop exactly the
+  // places a day is usually built around.
+  if (!periods || periods.length === 0) return 'open 24 hours';
 
-  const day = googleDay(isoDate);
   const today = periods.filter((period) => period.open?.day === day);
-  if (today.length === 0) return { open: false, hours: null };
+  if (today.length === 0) return null;
 
   const parts = today
     .map((period) => {
@@ -193,7 +193,12 @@ function hoursForDay(place: GooglePlace, isoDate: string): OpenCheck {
     })
     .filter((part): part is string => part !== null);
 
-  return { open: true, hours: parts.join(', ') || null };
+  return parts.join(', ') || 'open';
+}
+
+function hoursForDay(place: GooglePlace, isoDate: string): OpenCheck {
+  const hours = hoursForGoogleDay(place, googleDay(isoDate));
+  return hours === null ? { open: false, hours: null } : { open: true, hours };
 }
 
 /**
@@ -203,12 +208,23 @@ function hoursForDay(place: GooglePlace, isoDate: string): OpenCheck {
  * API plus a signed token naming that one photo, which the photo route trades
  * for a short lived signed image URL from Google.
  */
-function photoRefOf(place: GooglePlace): string | null {
-  const name = place.photos?.[0]?.name;
-  if (!name) return null;
+function signPhoto(name: string): string | null {
   const token = issueLinkToken(name, Date.now(), PHOTO_TTL_MS);
   if (!token) return null;
   return `/api/plan/photo?ref=${encodeURIComponent(name)}&token=${encodeURIComponent(token)}`;
+}
+
+function photoRefOf(place: GooglePlace): string | null {
+  const name = place.photos?.[0]?.name;
+  return name ? signPhoto(name) : null;
+}
+
+/** Up to three, for the detail sheet. A card only ever shows the first. */
+function photoRefsOf(place: GooglePlace, limit = 3): string[] {
+  return (place.photos ?? [])
+    .slice(0, limit)
+    .map((photo) => (photo.name ? signPhoto(photo.name) : null))
+    .filter((ref): ref is string => ref !== null);
 }
 
 function toCandidate(place: GooglePlace, category: PlaceCategory): PlaceCandidate | null {
@@ -226,6 +242,11 @@ function toCandidate(place: GooglePlace, category: PlaceCategory): PlaceCandidat
     ratingCount: place.userRatingCount ?? null,
     priceLevel: place.priceLevel ? (PRICE_LEVELS[place.priceLevel] ?? null) : null,
     hours: place.regularOpeningHours?.weekdayDescriptions?.[0] ?? null,
+    // Both of these arrive with the search and are kept so that verifying a
+    // candidate and pacing a day cost nothing further. See PlaceCandidate.
+    hoursByDay: [0, 1, 2, 3, 4, 5, 6].map((day) => hoursForGoogleDay(place, day)),
+    latitude: place.location?.latitude ?? null,
+    longitude: place.location?.longitude ?? null,
     photoRef: photoRefOf(place),
   };
 }
@@ -316,6 +337,7 @@ export const googlePlacesProvider: PlacesProvider = {
         rating: place.rating ?? null,
         ratingCount: place.userRatingCount ?? null,
         photoRef: photoRefOf(place),
+        photoRefs: photoRefsOf(place),
         photoAttribution: place.photos?.[0]?.authorAttributions?.[0]?.displayName ?? null,
       } satisfies PlaceDetail;
     } catch (error) {

@@ -281,6 +281,16 @@ export type CachedPlace = {
   ratingCount?: number | null;
   priceLevel?: number | null;
   photoRef?: string | null;
+  /**
+   * Optional so a pool cached before these existed still reads back.
+   *
+   * They are what let a cached candidate be verified and paced without a
+   * separately billed lookup, which is the whole reason the pool is worth
+   * keeping warm.
+   */
+  hoursByDay?: (string | null)[];
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 /**

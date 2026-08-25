@@ -112,6 +112,11 @@ test('a detail lookup admits a place, which is how arrange trusts a pick', async
     placeId: detail.placeId,
     name: detail.name,
     address: detail.address ?? '',
+    // No day table: a pick arrives as a bare id from a stored session, so the
+    // gate falls through to the provider and re-checks it properly.
+    hoursByDay: [],
+    latitude: null,
+    longitude: null,
     category: 'activity',
     area: detail.area,
     rating: detail.rating,

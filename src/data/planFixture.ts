@@ -94,6 +94,7 @@ export function fixtureDetail(placeId: string, name: string): PlaceDetail {
     rating: Math.round((3.6 + (hash % 14) / 10) * 10) / 10,
     ratingCount: 120 + (hash % 900),
     photoRef: null,
+    photoRefs: [],
     photoAttribution: null,
   };
 }

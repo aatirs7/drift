@@ -1,6 +1,5 @@
 import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { StyleSheet, View } from 'react-native';
 
@@ -32,9 +31,16 @@ type Props = {
  *
  * The photo is prefetched before it is put on screen, the same discipline
  * heroRotation.ts uses. Handing the URL straight to the Image leaves the
- * container empty while the bytes arrive and the frame decodes, which reads as
- * a card blinking rather than a card loading. Prefetching first means the swap
- * is a fade from the placeholder to a photo that is already decoded.
+ * container empty while the bytes arrive, so the photo sits over a monochrome
+ * field of the right size and fades in when it is ready.
+ *
+ * It deliberately does not prefetch and then swap. That was the earlier design
+ * and it is the reason a photo appeared to vanish and come back on every
+ * remount: `ready` starts null each time the component mounts, so a photo
+ * already sitting in the disk cache was hidden behind the placeholder until
+ * the prefetch call returned to say what the cache already knew. Handing the
+ * URL straight to expo-image lets it answer from its own cache in the same
+ * frame, and a cached photo now draws immediately.
  *
  * The placeholder is a flat monochrome field, and it is what shows when there
  * is no reference, while one is being fetched, and when the fetch fails. All
@@ -42,42 +48,13 @@ type Props = {
  * the right size and has nothing in it yet.
  */
 export function PlacePhoto({ photoRef, style, radius = 14, children }: Props) {
-  const source = placePhotoSource(photoRef);
-  const uri = source?.uri ?? null;
-
-  const [ready, setReady] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!uri || !source) {
-      setReady(null);
-      return;
-    }
-
-    let cancelled = false;
-
-    // Decode before swapping. Without this the frame shows the placeholder,
-    // then the photo's own load, which is two transitions where there is one.
-    void Image.prefetch(uri, { cachePolicy: 'memory-disk' })
-      .then((ok) => {
-        if (!cancelled && ok) setReady(uri);
-      })
-      .catch(() => {
-        // A photo that cannot be fetched leaves the placeholder in place. It
-        // is never an error the user is told about: the card still works.
-      });
-
-    return () => {
-      cancelled = true;
-    };
-    // Keyed on the URL alone, which already carries the token that authorises
-    // it, so there is nothing else about the request that can change.
-  }, [uri]);
+  const uri = placePhotoSource(photoRef)?.uri ?? null;
 
   return (
     <View style={[styles.frame, { borderRadius: radius }, style]}>
-      {ready && source ? (
+      {uri ? (
         <Image
-          source={{ uri: ready }}
+          source={{ uri }}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           transition={220}

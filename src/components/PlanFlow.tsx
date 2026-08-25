@@ -66,7 +66,7 @@ import { t } from '@/theme/type';
 import { ListRow } from './ListRow';
 import { PillButton } from './PillButton';
 import { PlacePhoto } from './PlacePhoto';
-import { ThinkingLine } from './ThinkingOrb';
+import { ThinkingOrb } from './ThinkingOrb';
 import { SectionLabel } from './SectionLabel';
 import { FieldInput } from './SheetField';
 
@@ -769,6 +769,7 @@ function Results({
         */}
         <SectionLabel
           flush
+          center
           label={
             cards.length === 0
               ? `Suggested for ${weekdayLong(date)}`
@@ -781,7 +782,8 @@ function Results({
         {cards.length === 0 && busy ? (
           <>
             <View style={styles.thinking}>
-              <ThinkingLine label={phase} />
+              <ThinkingOrb size={46} />
+              <Text style={[t('rowMeta'), styles.thinkingLabel]}>{phase}</Text>
             </View>
             {/*
               Two card shaped blocks under the line. A status line alone on a
@@ -800,7 +802,7 @@ function Results({
           two cards or grow into a paragraph.
         */}
         {note ? (
-          <Text style={[t('rowMeta'), styles.note]} numberOfLines={2}>
+          <Text style={[t('rowMeta'), styles.note, styles.centred]} numberOfLines={2}>
             {note}
           </Text>
         ) : null}
@@ -1678,8 +1680,13 @@ const styles = StyleSheet.create({
     marginLeft: 14,
   },
   thinking: {
+    alignItems: 'center',
     paddingHorizontal: SCREEN_PAD,
-    paddingTop: 18,
+    paddingTop: 26,
+    paddingBottom: 4,
+  },
+  thinkingLabel: {
+    marginTop: 12,
   },
   cardPhoto: {
     height: CARD_HEIGHT,
@@ -1703,6 +1710,9 @@ const styles = StyleSheet.create({
   },
   cardMeta: {
     marginTop: 6,
+  },
+  centred: {
+    textAlign: 'center',
   },
   cardCheck: {
     position: 'absolute',

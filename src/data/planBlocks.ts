@@ -169,6 +169,14 @@ export type PlaceDetail = {
   ratingCount: number | null;
   photoRef: string | null;
   /**
+   * Up to three photographs of this place, the first being photoRef.
+   *
+   * A card shows one because a card is a glance. A detail sheet is where
+   * someone decides whether to go, and one photograph of a room tells you
+   * much less than three do. Empty when the provider has none.
+   */
+  photoRefs: string[];
+  /**
    * The provider's required photo credit, verbatim.
    *
    * Rendered in tiny dim text on the sheet. This is a licence term rather than

@@ -295,6 +295,11 @@ function toCandidate(detail: {
     placeId: detail.placeId,
     name: detail.name,
     address: detail.address ?? '',
+    // No day table: a pick arrives as a bare id from a stored session, so the
+    // gate falls through to the provider and re-checks it properly.
+    hoursByDay: [],
+    latitude: null,
+    longitude: null,
     category: detail.category as PlaceCategory,
     area: detail.area,
     rating: detail.rating,

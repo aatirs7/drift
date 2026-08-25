@@ -78,6 +78,19 @@ export type PlaceCandidate = {
   /** Human readable opening hours, for the model to pace a day against. */
   hours: string | null;
   /**
+   * Opening hours per weekday, index 0 Sunday to 6 Saturday, null when shut.
+   *
+   * Carried on the candidate because a text search already returns it, and
+   * asking again is a separately billed Place Details call. Verifying twelve
+   * candidates used to cost twelve of those, for facts that arrived with the
+   * search and were thrown away. Empty when the provider did not say, which is
+   * treated as open ended rather than closed.
+   */
+  hoursByDay: (string | null)[];
+  /** Where it is, for estimating travel. Null when the provider did not say. */
+  latitude: number | null;
+  longitude: number | null;
+  /**
    * A provider reference the client resolves through the API, never a URL and
    * never persisted.
    *
@@ -116,6 +129,8 @@ export type PlaceDetail = {
   rating: number | null;
   ratingCount: number | null;
   photoRef: string | null;
+  /** Up to three, the first being photoRef. Empty when there are none. */
+  photoRefs: string[];
   /**
    * The provider's required photo credit, verbatim.
    *
@@ -644,6 +659,14 @@ const STUB_PLACES: Record<string, StubPlace[]> = {
   ],
 };
 
+/** The stub's closedOn list as the seven day table a candidate carries. */
+function stubHoursByDay(place: StubPlace): (string | null)[] {
+  return [0, 1, 2, 3, 4, 5, 6].map((googleDay) => {
+    const iso = googleDay === 0 ? 7 : googleDay;
+    return place.closedOn.includes(iso) ? null : place.hours;
+  });
+}
+
 /** Every stub place by id, so checkOpen and travelTime are a lookup. */
 const STUB_BY_ID: Record<string, StubPlace> = Object.fromEntries(
   Object.values(STUB_PLACES)
@@ -692,6 +715,9 @@ function toCandidate(place: StubPlace): PlaceCandidate {
     ratingCount: place.ratingCount,
     priceLevel: place.priceLevel,
     hours: place.hours,
+    hoursByDay: stubHoursByDay(place),
+    latitude: null,
+    longitude: null,
     photoRef: null,
   };
 }
@@ -751,6 +777,7 @@ export const stubPlacesProvider: PlacesProvider = {
       rating: place.rating,
       ratingCount: place.ratingCount,
       photoRef: null,
+      photoRefs: [],
       // Nothing to credit while there is no photo. The day a real provider
       // supplies one, this carries its licence text verbatim.
       photoAttribution: null,

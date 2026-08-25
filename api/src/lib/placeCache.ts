@@ -58,6 +58,9 @@ function toCandidate(row: CachedPlace): PlaceCandidate {
     ratingCount: row.ratingCount ?? null,
     priceLevel: row.priceLevel ?? null,
     hours: row.hours,
+    hoursByDay: row.hoursByDay ?? [],
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
     photoRef: row.photoRef ?? null,
   };
 }
