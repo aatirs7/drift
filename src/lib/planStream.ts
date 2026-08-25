@@ -2,16 +2,18 @@ import { fetch as streamingFetch } from 'expo/fetch';
 
 import {
   PLAN_SCHEMA_VERSION,
-  type DayHeaderBlock,
+  type ArrangeRequest,
+  type ArrangedItemBlock,
   type NoteBlock,
   type PlanBlock,
-  type PlanRequest,
-  type ProposalBlock,
-  type QuestionBlock,
+  type SessionBlock,
+  type SuggestRequest,
+  type SuggestionCardBlock,
   type SummaryBlock,
+  type TravelMode,
 } from '@/data/planBlocks';
 import { currentOwner } from './lock';
-import type { ItemMeta, ItemType } from '@/data/types';
+import type { ItemType } from '@/data/types';
 
 /**
  * The planner's read side, and the second HTTP client in the app.
@@ -31,6 +33,13 @@ import type { ItemMeta, ItemType } from '@/data/types';
  * new binary. On web the same import resolves to the platform fetch, which
  * has had streaming bodies for years.
  *
+ * v3 has two endpoints rather than one, so the transport below is
+ * parameterised by a path and by a block reader. Suggest and arrange are the
+ * same wire format, the same header gate and the same failure vocabulary,
+ * and they differ only in which blocks are legal in the body. Passing the
+ * reader in is what keeps that difference from becoming a second copy of the
+ * chunk loop.
+ *
  * Everything here treats the stream as hostile. A model writes the lines, so
  * a block is only rendered once every field it will be read through has been
  * checked, and anything unrecognised is dropped rather than guessed at.
@@ -39,16 +48,16 @@ import type { ItemMeta, ItemType } from '@/data/types';
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? '';
 const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
 
-/** What the sheet reacts to. Ordinary blocks, plus the two ways a run ends. */
+/** What the flow reacts to. Ordinary blocks, plus the two ways a run ends. */
 export type PlanEvent =
   /** A block that passed validation and is safe to render. */
   | { t: 'block'; block: PlanBlock }
   /**
    * The stream is a schema this build cannot read. Not a failure note: the
-   * sheet says to update the app, because retrying will not help.
+   * flow says to update the app, because retrying will not help.
    */
   | { t: 'outdated' }
-  /** Everything that went wrong. The sheet renders it as a dim note line. */
+  /** Everything that went wrong. The flow renders it as a dim note line. */
   | { t: 'failed'; text: string }
   /** The stream ended cleanly. Nothing follows. */
   | { t: 'done' };
@@ -59,17 +68,7 @@ export type PlanEventHandler = (event: PlanEvent) => void;
 const FAILED = "Can't plan right now. Try again later.";
 
 const ITEM_TYPES: ItemType[] = ['flight', 'train', 'hotel', 'food', 'activity', 'other'];
-
-/**
- * Every field ItemMeta may carry, and the whole of it.
- *
- * The API's validator is strict and rejects an unknown key outright, so a
- * proposal carrying one would be accepted by the user and then refused at the
- * write. Dropping the stray key here instead means what the user sees is what
- * can actually be saved. Note there is no `mode` and no `carrier`: the Phase 5
- * spec predates the schema that shipped.
- */
-const META_KEYS = ['from', 'to', 'code', 'depTime', 'arrTime', 'address', 'confirmation'] as const;
+const TRAVEL_MODES: TravelMode[] = ['walk', 'transit', 'drive'];
 
 type Json = Record<string, unknown>;
 
@@ -86,126 +85,135 @@ function text(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-function date(value: unknown): value is string {
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
-}
-
 function time(value: unknown): value is string {
   return typeof value === 'string' && /^\d{2}:\d{2}$/.test(value);
 }
 
 /**
- * Meta reduced to the fields that exist, or null.
- *
- * Unknown keys are dropped rather than rejecting the block: a stray field is
- * the model being sloppy, not the proposal being wrong, and the seven real
- * fields are all optional anyway.
- */
-function readMeta(value: unknown): ItemMeta | null {
-  if (!isObject(value)) return null;
-
-  const meta: ItemMeta = {};
-  for (const key of META_KEYS) {
-    const field = value[key];
-    if (!text(field)) continue;
-    if ((key === 'depTime' || key === 'arrTime') && !time(field)) continue;
-    meta[key] = field.trim();
-  }
-
-  return Object.keys(meta).length > 0 ? meta : null;
-}
-
-/** Up to three, each needing both halves to be worth cycling to. */
-function readAlternatives(value: unknown): { title: string; placeId: string }[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-
-  const out = value
-    .filter(isObject)
-    .filter((candidate) => text(candidate.title) && text(candidate.placeId))
-    .slice(0, 3)
-    .map((candidate) => ({ title: String(candidate.title), placeId: String(candidate.placeId) }));
-
-  return out.length > 0 ? out : undefined;
-}
-
-/**
  * One parsed line as a block, or null if it is not one this build can render.
  *
- * Null covers both halves of the same rule: a type from a newer server, and a
- * type we do know that arrived malformed. Neither is worth showing a user, and
- * neither is worth stopping the stream over.
+ * A reader returns null for both halves of the same rule: a type from a newer
+ * server, and a type we do know that arrived malformed. Neither is worth
+ * showing a user, and neither is worth stopping the stream over.
  */
-function readBlock(value: unknown): PlanBlock | null {
-  if (!isObject(value) || !text(value.id)) return null;
+export type BlockReader = (value: unknown) => PlanBlock | null;
 
+/** Sent first by both endpoints, so it is read by both readers. */
+function readSession(id: string, value: Json): SessionBlock | null {
+  if (!text(value.sessionId) || !str(value.ask)) return null;
+  return { t: 'session', id, sessionId: String(value.sessionId), ask: String(value.ask) };
+}
+
+function readNote(id: string, value: Json): NoteBlock | null {
+  if (!text(value.text)) return null;
+  return { t: 'note', id, text: String(value.text) };
+}
+
+function readSummary(id: string, value: Json): SummaryBlock | null {
+  if (!text(value.text)) return null;
+  return {
+    t: 'summary',
+    id,
+    text: String(value.text),
+    total: typeof value.total === 'number' ? value.total : 0,
+  };
+}
+
+function readSuggestionCard(id: string, value: Json): SuggestionCardBlock | null {
+  if (!text(value.placeId) || !text(value.name)) return null;
+  if (!text(value.description) || !str(value.area)) return null;
+
+  return {
+    t: 'suggestionCard',
+    id,
+    placeId: String(value.placeId),
+    name: String(value.name),
+    description: String(value.description),
+    area: String(value.area),
+    // A place with no set hours is legitimate (a park, a viewpoint), so a
+    // missing or malformed time is emptied rather than failing the card.
+    opensAt: time(value.opensAt) ? value.opensAt : null,
+    // Always null until a real provider is wired. The card draws a monochrome
+    // field for it either way, so the two cases render the same shape.
+    photoRef: text(value.photoRef) ? String(value.photoRef) : null,
+  };
+}
+
+/** To the row below. Both halves have to be sane or the connector is dropped. */
+function readTravel(value: unknown): ArrangedItemBlock['travelToNext'] {
+  if (!isObject(value)) return undefined;
+  const { minutes, mode } = value;
+  if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes < 0) return undefined;
+  if (!str(mode) || !TRAVEL_MODES.includes(mode as TravelMode)) return undefined;
+  return { minutes: Math.round(minutes), mode: mode as TravelMode };
+}
+
+function readArrangedItem(id: string, value: Json): ArrangedItemBlock | null {
+  if (!text(value.name) || !time(value.time)) return null;
+  if (!str(value.itemType) || !ITEM_TYPES.includes(value.itemType as ItemType)) return null;
+
+  const block: ArrangedItemBlock = {
+    t: 'arrangedItem',
+    id,
+    placeId: text(value.placeId) ? String(value.placeId) : null,
+    name: String(value.name),
+    time: String(value.time),
+    itemType: value.itemType as ItemType,
+    subtitle: str(value.subtitle) ? value.subtitle : '',
+  };
+
+  // An echo of an item the day already had. Carried only when there is no
+  // placeId, because a row cannot be both a suggestion and an anchor.
+  if (block.placeId === null && text(value.existingItemId)) {
+    block.existingItemId = String(value.existingItemId);
+  }
+  if (text(value.note)) block.note = String(value.note);
+  if (text(value.photoRef)) block.photoRef = String(value.photoRef);
+  if (text(value.address)) block.address = String(value.address);
+
+  const travel = readTravel(value.travelToNext);
+  if (travel) block.travelToNext = travel;
+
+  return block;
+}
+
+/** Which blocks the suggest phase may send. A card in arrange is dropped. */
+export const readSuggestBlock: BlockReader = (value) => {
+  if (!isObject(value) || !text(value.id)) return null;
   const id = String(value.id);
 
   switch (value.t) {
-    case 'question': {
-      if (!text(value.text) || !Array.isArray(value.chips)) return null;
-      const chips = value.chips.filter(text);
-      if (chips.length === 0) return null;
-      const block: QuestionBlock = { t: 'question', id, text: String(value.text), chips };
-      if (value.multi === true) block.multi = true;
-      return block;
-    }
-
-    case 'note': {
-      if (!text(value.text)) return null;
-      const block: NoteBlock = { t: 'note', id, text: String(value.text) };
-      return block;
-    }
-
-    case 'dayHeader': {
-      if (!date(value.date) || !text(value.title)) return null;
-      const block: DayHeaderBlock = {
-        t: 'dayHeader',
-        id,
-        date: value.date,
-        title: String(value.title),
-      };
-      return block;
-    }
-
-    case 'proposal': {
-      if (!date(value.date) || !text(value.title)) return null;
-      if (!str(value.itemType) || !ITEM_TYPES.includes(value.itemType as ItemType)) return null;
-
-      const block: ProposalBlock = {
-        t: 'proposal',
-        id,
-        date: value.date,
-        itemType: value.itemType as ItemType,
-        meta: readMeta(value.meta),
-        title: String(value.title),
-        subtitle: str(value.subtitle) ? value.subtitle : '',
-        // An untimed proposal is legitimate (a whole afternoon walk), so a
-        // missing or malformed time is emptied rather than failing the block.
-        time: time(value.time) ? value.time : null,
-        placeId: text(value.placeId) ? String(value.placeId) : null,
-      };
-
-      const alternatives = readAlternatives(value.alternatives);
-      if (alternatives) block.alternatives = alternatives;
-      return block;
-    }
-
-    case 'summary': {
-      if (!text(value.text)) return null;
-      const block: SummaryBlock = {
-        t: 'summary',
-        id,
-        text: String(value.text),
-        accepted: typeof value.accepted === 'number' ? value.accepted : 0,
-        total: typeof value.total === 'number' ? value.total : 0,
-      };
-      return block;
-    }
-
+    case 'session':
+      return readSession(id, value);
+    case 'note':
+      return readNote(id, value);
+    case 'suggestionCard':
+      return readSuggestionCard(id, value);
+    case 'summary':
+      return readSummary(id, value);
     default:
       return null;
   }
-}
+};
+
+/** Which blocks the arrange phase may send. */
+export const readArrangeBlock: BlockReader = (value) => {
+  if (!isObject(value) || !text(value.id)) return null;
+  const id = String(value.id);
+
+  switch (value.t) {
+    case 'session':
+      return readSession(id, value);
+    case 'note':
+      return readNote(id, value);
+    case 'arrangedItem':
+      return readArrangedItem(id, value);
+    case 'summary':
+      return readSummary(id, value);
+    default:
+      return null;
+  }
+};
 
 /**
  * The version gate.
@@ -227,7 +235,12 @@ type LineResult = 'continue' | 'stop';
  * response and over a recorded fixture, which is the only way the failure
  * paths can be exercised deterministically.
  */
-function consumeLine(line: string, state: { header: boolean }, emit: PlanEventHandler): LineResult {
+function consumeLine(
+  line: string,
+  state: { header: boolean },
+  read: BlockReader,
+  emit: PlanEventHandler
+): LineResult {
   const trimmed = line.trim();
   if (!trimmed) return 'continue';
 
@@ -255,7 +268,7 @@ function consumeLine(line: string, state: { header: boolean }, emit: PlanEventHa
     return 'stop';
   }
 
-  const block = readBlock(parsed);
+  const block = read(parsed);
   if (!block) {
     console.warn('planStream: dropped an unrecognised block', trimmed.slice(0, 200));
     return 'continue';
@@ -274,17 +287,18 @@ function consumeLine(line: string, state: { header: boolean }, emit: PlanEventHa
  */
 export async function replayPlan(
   ndjson: string,
+  read: BlockReader,
   emit: PlanEventHandler,
   options: { delayMs?: number; signal?: AbortSignal } = {}
 ): Promise<void> {
-  const { delayMs = 260, signal } = options;
+  const { delayMs = 220, signal } = options;
   const state = { header: false };
 
   for (const line of ndjson.split('\n')) {
     if (signal?.aborted) return;
     if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
     if (signal?.aborted) return;
-    if (consumeLine(line, state, emit) === 'stop') return;
+    if (consumeLine(line, state, read, emit) === 'stop') return;
   }
 
   emit({ t: 'done' });
@@ -295,17 +309,22 @@ export function isPlanStreamConfigured(): boolean {
 }
 
 /**
- * Streams a plan from the API, rendering blocks as they arrive.
+ * Streams one planner phase, rendering blocks as they arrive.
  *
  * Never rejects. Every failure the user could hit, an unreachable server, a
  * dead places provider, an exhausted quota, a model that produced nothing
  * usable, arrives as a `failed` event, because the spec says failures are
- * note blocks and never alerts. Aborting the signal, which is what closing
- * the sheet mid stream does, ends the read and emits nothing further, so
- * nothing partial is ever written.
+ * note blocks and never alerts. Aborting the signal, which is what leaving a
+ * stage mid stream does, ends the read and emits nothing further.
+ *
+ * Note what aborting no longer means. In v2 closing the sheet threw the run
+ * away, because the run was the state. In v3 the session on the server is the
+ * state, so an aborted read stops the rendering and leaves the session alone.
  */
-export async function streamPlan(
-  input: PlanRequest,
+async function streamPhase(
+  path: string,
+  body: unknown,
+  read: BlockReader,
   emit: PlanEventHandler,
   options: { signal?: AbortSignal } = {}
 ): Promise<void> {
@@ -318,7 +337,7 @@ export async function streamPlan(
 
   let response: Awaited<ReturnType<typeof streamingFetch>>;
   try {
-    response = await streamingFetch(`${BASE_URL}/api/plan`, {
+    response = await streamingFetch(`${BASE_URL}${path}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${API_KEY}`,
@@ -328,7 +347,7 @@ export async function streamPlan(
         'Content-Type': 'application/json',
         Accept: 'application/x-ndjson',
       },
-      body: JSON.stringify(input),
+      body: JSON.stringify(body),
       signal,
     });
   } catch {
@@ -375,7 +394,7 @@ export async function streamPlan(
       buffer = lines.pop() ?? '';
 
       for (const line of lines) {
-        if (consumeLine(line, state, countingEmit) === 'stop') {
+        if (consumeLine(line, state, read, countingEmit) === 'stop') {
           await reader.cancel();
           return;
         }
@@ -385,7 +404,7 @@ export async function streamPlan(
     // A stream that ends without a trailing newline leaves its last block in
     // the buffer, so it is flushed rather than dropped.
     buffer += decoder.decode();
-    if (buffer.trim() && consumeLine(buffer, state, countingEmit) === 'stop') return;
+    if (buffer.trim() && consumeLine(buffer, state, read, countingEmit) === 'stop') return;
   } catch {
     if (signal?.aborted) return;
     emit({ t: 'failed', text: FAILED });
@@ -393,11 +412,29 @@ export async function streamPlan(
   }
 
   // A stream that connected, said nothing renderable and hung up is a failure
-  // the user has to be told about, not an empty plan they should stare at.
+  // the user has to be told about, not an empty deck they should stare at.
   if (blocks === 0) {
     emit({ t: 'failed', text: FAILED });
     return;
   }
 
   emit({ t: 'done' });
+}
+
+/** Deals a hand of suggestion cards for one day. */
+export function streamSuggest(
+  input: SuggestRequest,
+  emit: PlanEventHandler,
+  options: { signal?: AbortSignal } = {}
+): Promise<void> {
+  return streamPhase('/api/plan/suggest', input, readSuggestBlock, emit, options);
+}
+
+/** Sequences the session's picks around the day's existing items. */
+export function streamArrange(
+  input: ArrangeRequest,
+  emit: PlanEventHandler,
+  options: { signal?: AbortSignal } = {}
+): Promise<void> {
+  return streamPhase('/api/plan/arrange', input, readArrangeBlock, emit, options);
 }

@@ -55,6 +55,14 @@ export type Trip = {
    * rather than offering a button whose only outcome is an apology.
    */
   planSupported?: boolean;
+  /**
+   * The user's own words about the trip, written at creation.
+   *
+   * Trip level flavour that every plan for this trip is seeded with. Null or
+   * empty means the planner asks for a day's intent first; anything else and
+   * it goes straight to cards.
+   */
+  taste?: string | null;
   credit?: HeroCredit;
   /**
    * IANA zone for the destination, for example Asia/Tokyo.

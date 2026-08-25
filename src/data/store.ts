@@ -132,6 +132,7 @@ function toTrip(trip: ApiTrip): Trip {
     timezone: trip.timezone,
     hero: heroFor(trip),
     planSupported: trip.planSupported ?? false,
+    taste: trip.taste ?? null,
     credit:
       trip.heroAuthorName && trip.heroAuthorUrl
         ? { authorName: trip.heroAuthorName, authorUrl: trip.heroAuthorUrl }
