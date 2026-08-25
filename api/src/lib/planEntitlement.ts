@@ -56,6 +56,28 @@ export function globalDailyCeiling(): number {
   return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 500;
 }
 
+/**
+ * Owners the caps do not apply to.
+ *
+ * The person building the thing has to be able to use it more than ten times
+ * in a day, and being stopped by your own limiter while testing it is not a
+ * useful safety property. Read from the environment so the list is not a
+ * deploy, and defaulting to the owner account so a fresh environment still
+ * lets whoever set it up work.
+ *
+ * It skips the caps and nothing else: sessions still meter, so what they cost
+ * is still measured, which is the whole reason the meter exists.
+ */
+function unmeteredOwners(): Set<string> {
+  const raw = process.env.PLAN_UNMETERED_OWNERS?.trim();
+  const listed = raw ? raw.split(',').map((owner) => owner.trim()).filter(Boolean) : [];
+  return new Set(listed.length > 0 ? listed : ['drift-owner']);
+}
+
+export function isUnmetered(userId: string): boolean {
+  return unmeteredOwners().has(userId);
+}
+
 export type Refusal = { allowed: false; note: string };
 export type Allowance = { allowed: true };
 export type Verdict = Allowance | Refusal;
@@ -83,6 +105,8 @@ export async function isEntitled(_userId: string): Promise<boolean> {
  * pass and cannot leave a counter incremented for a session that never ran.
  */
 export async function checkAllowance(userId: string): Promise<Verdict> {
+  if (isUnmetered(userId)) return ALLOWED;
+
   if (!(await isEntitled(userId))) {
     return { allowed: false, note: 'Planning is not included on this account.' };
   }

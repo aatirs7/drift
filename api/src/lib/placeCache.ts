@@ -159,6 +159,13 @@ function toCached(candidate: PlaceCandidate): CachedPlace {
     priceLevel: candidate.priceLevel,
     hours: candidate.hours,
     photoRef: candidate.photoRef,
+    // Kept, because dropping them is silent and expensive: a candidate that
+    // comes back from the pool without its hours table sends the gate to a
+    // separately billed lookup per place, which is the exact call this whole
+    // arrangement exists to avoid.
+    hoursByDay: candidate.hoursByDay,
+    latitude: candidate.latitude,
+    longitude: candidate.longitude,
   };
 }
 

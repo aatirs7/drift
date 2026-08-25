@@ -19,6 +19,7 @@ import { type Destination, searchLocalDestinations } from "@/data/destinations";
 import { ONBOARDING_HEROES } from "@/data/seed";
 import { isApiConfigured, searchDestinations } from "@/lib/api";
 import type { DateString } from "@/data/types";
+import { todayString } from "@/lib/dates";
 import { colors } from "@/theme/colors";
 import {
   PHOTO_SCRIM,
@@ -83,6 +84,34 @@ const TASTE_CHIPS = [
   {
     label: "Slow and local",
     text: "Slow and local. Neighbourhoods, coffee, no rushing.",
+  },
+  {
+    label: "First time here",
+    text: "First time here. The things everyone says not to miss.",
+  },
+  {
+    label: "Been before",
+    text: "Been before. Skip the obvious, show me what I missed.",
+  },
+  {
+    label: "Outdoors",
+    text: "Outdoors. Walks, water, parks, somewhere with a view.",
+  },
+  {
+    label: "Art and history",
+    text: "Art and history. Museums, old streets, one good gallery.",
+  },
+  {
+    label: "Night out",
+    text: "A proper night out. Late food, bars, somewhere with music.",
+  },
+  {
+    label: "With kids",
+    text: "With kids. Short days, easy walking, somewhere to run around.",
+  },
+  {
+    label: "On a budget",
+    text: "On a budget. Cheap eats, free sights, nothing precious.",
   },
 ];
 
@@ -324,6 +353,11 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
                   mode="range"
                   value={range}
                   onChange={setRange}
+                  // Nobody plans a trip they have already taken. The calendar
+                  // opens on this month with everything before today dimmed
+                  // and untappable, rather than opening somewhere in the past
+                  // and asking the traveller to scroll out of it.
+                  minDate={todayString()}
                 />
               </View>
 

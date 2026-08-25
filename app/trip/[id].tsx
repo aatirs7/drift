@@ -270,6 +270,9 @@ export default function TripDetail() {
           visible
           trip={trip}
           date={planning}
+          // Only when creation just handed us the taste. Every other entry
+          // shows the ask and waits for a tap.
+          autorun={plan === '1' && planning === trip.startDate}
           existing={itemsForDate(allItems, trip.id, planning)}
           onClose={() => setPlanning(null)}
           // Ordinary items from here on. The store inserts each optimistically

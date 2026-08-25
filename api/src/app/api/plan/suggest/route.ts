@@ -10,7 +10,7 @@ import { getPlacesProvider } from '@/lib/places';
 import { type ModelBlock, suggestRequestSchema } from '@/lib/planBlocks';
 import { createPlaceLedger, verifyPlace } from '@/lib/planGate';
 import { CARDS_PER_HAND, SUGGEST_TOOLS, buildSuggestSystemPrompt, buildSuggestUserMessage } from '@/lib/planPrompt';
-import { checkAllowance } from '@/lib/planEntitlement';
+import { checkAllowance, isUnmetered } from '@/lib/planEntitlement';
 import { claimPlanSession } from '@/lib/planQuota';
 import { ndjson, noteStream, replayStream } from '@/lib/planResponse';
 import { type Review, type Write, planStream } from '@/lib/planRun';
@@ -91,11 +91,16 @@ export async function POST(request: Request) {
       const allowance = await checkAllowance(userId);
       if (!allowance.allowed) return ndjson(noteStream(allowance.note));
 
-      const quota = await claimPlanSession(userId);
-      if (!quota.allowed) {
-        return ndjson(
-          noteStream(`That is ${quota.limit} planning sessions today. More tomorrow.`)
-        );
+      // The daily counter is claimed for everyone it applies to. An unmetered
+      // owner skips the claim rather than being refused by it, so the number
+      // it holds keeps meaning what it says.
+      if (!isUnmetered(userId)) {
+        const quota = await claimPlanSession(userId);
+        if (!quota.allowed) {
+          return ndjson(
+            noteStream(`That is ${quota.limit} planning sessions today. More tomorrow.`)
+          );
+        }
       }
       session = await startSession({
         userId,

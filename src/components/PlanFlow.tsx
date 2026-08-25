@@ -106,6 +106,19 @@ type Props = {
    * answers from stored blocks rather than the model.
    */
   session?: PlanSessionSummary | null;
+  /**
+   * Whether the taste has just been written, one screen ago.
+   *
+   * Creation asks what kind of trip this is and then offers "Start planning",
+   * so arriving here to be asked the same question on a black screen is the
+   * app forgetting a sentence the traveller typed ten seconds earlier. In that
+   * one case the ask runs immediately.
+   *
+   * Every other way in seeds the ask and waits, because opening a later day
+   * should not silently spend a planning session on words written for a
+   * different day.
+   */
+  autorun?: boolean;
   onClose: () => void;
   /** The arranged suggestions, in the shape an item is written in. */
   onAdd: (items: NewItemInput[]) => void;
@@ -135,6 +148,7 @@ export function PlanFlow({
   date,
   existing,
   session,
+  autorun = false,
   onClose,
   onAdd,
   onTasteSaved,
@@ -368,10 +382,18 @@ export function PlanFlow({
     setAsk(taste ?? '');
     setDraft(taste ?? '');
     setCards([]);
+
+    // Straight from creation, with the words still on the previous screen.
+    if (autorun && taste) {
+      setStage('results');
+      suggest(null, null);
+      return stop;
+    }
+
     setStage('intent');
 
     return stop;
-  }, [visible, session, taste, suggest]);
+  }, [visible, session, taste, autorun, suggest]);
 
   /*
     Keep the server's copy of the picks in step with this screen's.
