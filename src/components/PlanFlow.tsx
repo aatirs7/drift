@@ -351,14 +351,22 @@ export function PlanFlow({
     setSessionId(null);
     setPicks([]);
 
-    if (taste) {
-      setAsk(taste);
-      setStage('results');
-      suggest(null, null);
-      return stop;
-    }
+    /*
+      A trip with a taste seeds the ask rather than firing it.
 
-    setAsk('');
+      The addendum has this skip the intent screen, and skipping it was the
+      right half: nobody wants to retype what kind of trip this is every
+      morning. Running it unasked was the wrong half. Opening a second day
+      silently spent a planning session on the words written for the first
+      one, before the traveller had said anything about today, and the only
+      way to plan a different sort of day was to let the wrong one finish and
+      then ask again.
+
+      So the ask arrives written, on the screen whose whole job is editing it,
+      and the traveller presses the button. One tap, and it is theirs.
+    */
+    setAsk(taste ?? '');
+    setDraft(taste ?? '');
     setCards([]);
     setStage('intent');
 
@@ -487,6 +495,31 @@ export function PlanFlow({
               )}
             </Pressable>
 
+            {/*
+              The ask sits in the bar, not under it.
+
+              It used to have a row of its own beneath a row holding only a
+              back chevron, so the first third of the screen was three stacked
+              bands before a single place appeared. One row reads as a search
+              bar with a way back, which is what it is.
+            */}
+            {stage === 'results' && !editing ? (
+              <Pressable
+                onPress={() => {
+                  setDraft(ask);
+                  setEditing(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Edit what you asked for"
+                style={({ pressed }) => [styles.pinned, pressed && styles.pressed]}
+              >
+                <Text style={[t('rowSubtitle'), styles.pinnedText]} numberOfLines={1}>
+                  {ask || 'Anything at all'}
+                </Text>
+                <Mic size={15} strokeWidth={ICON_STROKE} color={colors.textTertiary} />
+              </Pressable>
+            ) : null}
+
             {stage === 'arrange' ? (
               <Pressable
                 onPress={() => arrange(picks.map((pick) => pick.placeId), false)}
@@ -527,10 +560,6 @@ export function PlanFlow({
               editing={editing}
               draft={draft}
               onDraft={setDraft}
-              onEdit={() => {
-                setDraft(ask);
-                setEditing(true);
-              }}
               onResuggest={resuggest}
               onSaveTaste={saveTaste}
               onToggle={toggle}
@@ -663,7 +692,6 @@ function Intent({
 
 function Results({
   date,
-  ask,
   cards,
   picked,
   busy,
@@ -671,7 +699,6 @@ function Results({
   editing,
   draft,
   onDraft,
-  onEdit,
   onResuggest,
   onSaveTaste,
   onToggle,
@@ -689,7 +716,6 @@ function Results({
   editing: boolean;
   draft: string;
   onDraft: (text: string) => void;
-  onEdit: () => void;
   onResuggest: () => void;
   onSaveTaste: () => void;
   onToggle: (card: SuggestionCardBlock) => void;
@@ -732,29 +758,7 @@ function Results({
             />
           </View>
         </View>
-      ) : (
-        /*
-          The ask is a control, so it is shaped like one.
-
-          As bare text on the background it read as a heading, and nothing
-          suggested that tapping it would do anything. A hairline field with a
-          microphone in it says "this is what you said, and you can say
-          something else" without a word of instruction.
-        */
-        <View style={styles.pinnedRow}>
-          <Pressable
-            onPress={onEdit}
-            accessibilityRole="button"
-            accessibilityLabel="Edit what you asked for"
-            style={({ pressed }) => [styles.pinned, pressed && styles.pressed]}
-          >
-            <Text style={[t('rowSubtitle'), styles.pinnedText]} numberOfLines={1}>
-              {ask || 'Anything at all'}
-            </Text>
-            <Mic size={15} strokeWidth={ICON_STROKE} color={colors.textTertiary} />
-          </Pressable>
-        </View>
-      )}
+      ) : null}
 
       <ScrollView
         style={styles.fill}
@@ -1140,10 +1144,24 @@ function Detail({
     ? place.category.charAt(0).toUpperCase() + place.category.slice(1)
     : null;
   const tag = [category, place?.area ?? card.area].filter(Boolean).join(` ${DOT} `);
-  // A third of the screen is right for a photograph and absurd for an empty
-  // field, so with nothing to show the sheet starts at the name instead.
-  const shownPhoto = place?.photoRef ?? card.photoRef;
-  const photoHeight = shownPhoto ? Math.round(height * 0.34) : 0;
+  /*
+    Up to three photographs, as one strip.
+
+    One large and two stacked beside it rather than three equal panes: a place
+    has a photograph that is obviously the photograph of it, and giving all
+    three the same weight makes the reader do the ranking. Falls back to one
+    full width photo when that is all there is, and to nothing at all when
+    there are none, because a third of the screen is right for a photograph
+    and absurd for an empty field.
+
+    Shorter than the old single photo, so that everything under it fits on one
+    screen. This sheet is a decision, and a decision that needs scrolling to
+    see the price is a worse decision.
+  */
+  const shownPhotos = place?.photoRefs?.length
+    ? place.photoRefs
+    : [place?.photoRef ?? card.photoRef].filter((ref): ref is string => Boolean(ref));
+  const stripHeight = shownPhotos.length > 0 ? Math.round(height * 0.26) : 0;
 
   return (
     <View style={styles.fill}>
@@ -1152,20 +1170,26 @@ function Detail({
         contentContainerStyle={{ paddingBottom: bottom + 16 + PILL_HEIGHT + 20 }}
         showsVerticalScrollIndicator={false}
       >
-        {shownPhoto ? (
-          <PlacePhoto
-            photoRef={shownPhoto}
-            style={[styles.detailPhoto, { height: photoHeight }]}
-            radius={0}
-          >
-            <LinearGradient
-              colors={easedGradientColors}
-              locations={easedGradientLocations}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={styles.detailFade}
-            />
-          </PlacePhoto>
+        {shownPhotos.length > 0 ? (
+          <View style={[styles.strip, { height: stripHeight }]}>
+            <PlacePhoto photoRef={shownPhotos[0]} style={styles.stripMain} radius={0}>
+              <LinearGradient
+                colors={easedGradientColors}
+                locations={easedGradientLocations}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={styles.detailFade}
+              />
+            </PlacePhoto>
+
+            {shownPhotos.length > 1 ? (
+              <View style={styles.stripSide}>
+                {shownPhotos.slice(1, 3).map((ref) => (
+                  <PlacePhoto key={ref} photoRef={ref} style={styles.stripSmall} radius={0} />
+                ))}
+              </View>
+            ) : null}
+          </View>
         ) : null}
 
         <View style={styles.detailBody}>
@@ -1193,12 +1217,29 @@ function Detail({
           hint={place?.ratingCount ? `(${place.ratingCount.toLocaleString()})` : undefined}
           loading={loading}
         />
-        <InfoRow
-          label="Address"
-          value={place?.address ?? null}
-          loading={loading}
-          onMap={place?.address ? () => void openInMaps(place.address as string) : undefined}
-        />
+        {/*
+          The address is a chip rather than a row.
+
+          As a row it was the one value long enough to wrap, so it pushed the
+          sheet taller than the screen and read as a paragraph of postcode. As
+          a chip it is one line that says where, truncates gracefully, and is
+          obviously the thing to tap to open Maps.
+        */}
+        {place?.address ? (
+          <View style={styles.chipRow}>
+            <Pressable
+              onPress={() => void openInMaps(place.address as string)}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${card.name} in Maps`}
+              style={({ pressed }) => [styles.addressChip, pressed && styles.pressed]}
+            >
+              <MapPin size={13} strokeWidth={ICON_STROKE} color={colors.textTertiary} />
+              <Text style={[t('rowMeta'), styles.addressText]} numberOfLines={1}>
+                {place.address}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {place?.photoAttribution ? (
           <Text style={[t('rowMeta'), styles.attribution]} numberOfLines={2}>
@@ -1520,7 +1561,7 @@ function ArrangeRow({
       {...(anchor
         ? { icon: iconForType(row.itemType) }
         : {
-            thumbnail: placePhotoSource(row.photoRef)?.uri ?? null,
+            thumbnail: placePhotoSource(row.photoRef, 'thumb')?.uri ?? null,
             thumbnailIcon: iconForType(row.itemType),
           })}
       title={row.name}
@@ -1564,10 +1605,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    height: HEADER_HEIGHT + 44,
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+    height: HEADER_HEIGHT + 44,
     paddingHorizontal: SCREEN_PAD,
   },
   back: {
@@ -1620,11 +1661,8 @@ const styles = StyleSheet.create({
   planningAround: {
     marginBottom: 12,
   },
-  pinnedRow: {
-    paddingHorizontal: SCREEN_PAD,
-    paddingBottom: 16,
-  },
   pinned: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
@@ -1731,6 +1769,39 @@ const styles = StyleSheet.create({
   checkOn: {
     backgroundColor: colors.accent,
     borderColor: colors.accent,
+  },
+  strip: {
+    flexDirection: 'row',
+    gap: 3,
+  },
+  stripMain: {
+    flex: 2,
+  },
+  stripSide: {
+    flex: 1,
+    gap: 3,
+  },
+  stripSmall: {
+    flex: 1,
+  },
+  chipRow: {
+    paddingHorizontal: SCREEN_PAD,
+    paddingTop: 14,
+    alignItems: 'flex-start',
+  },
+  addressChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    maxWidth: '100%',
+    paddingHorizontal: 12,
+    height: CHIP_HEIGHT,
+    borderRadius: CHIP_HEIGHT / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  addressText: {
+    marginLeft: 8,
+    flexShrink: 1,
   },
   detailPhoto: {
     justifyContent: 'flex-end',

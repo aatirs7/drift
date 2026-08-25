@@ -10,6 +10,7 @@ import { getPlacesProvider } from '@/lib/places';
 import { type ModelBlock, suggestRequestSchema } from '@/lib/planBlocks';
 import { createPlaceLedger, verifyPlace } from '@/lib/planGate';
 import { CARDS_PER_HAND, SUGGEST_TOOLS, buildSuggestSystemPrompt, buildSuggestUserMessage } from '@/lib/planPrompt';
+import { checkAllowance } from '@/lib/planEntitlement';
 import { claimPlanSession } from '@/lib/planQuota';
 import { ndjson, noteStream, replayStream } from '@/lib/planResponse';
 import { type Review, type Write, planStream } from '@/lib/planRun';
@@ -83,6 +84,13 @@ export async function POST(request: Request) {
     }
 
     if (!session) {
+      // Entitlement, the monthly cap and the global ceiling, all before a
+      // session is claimed so a refusal never spends one. Each is a calm note
+      // in the feed rather than a status code: nobody who reached a cap has
+      // done anything wrong.
+      const allowance = await checkAllowance(userId);
+      if (!allowance.allowed) return ndjson(noteStream(allowance.note));
+
       const quota = await claimPlanSession(userId);
       if (!quota.allowed) {
         return ndjson(

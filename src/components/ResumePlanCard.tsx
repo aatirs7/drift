@@ -54,9 +54,9 @@ export function ResumePlanCard({ session, onPress, onLongPress }: Props) {
         <View style={styles.thumbs}>
           {thumbs.map((pick) => (
             <View key={pick.placeId} style={styles.thumb}>
-              {placePhotoSource(pick.photoRef) ? (
+              {placePhotoSource(pick.photoRef, 'thumb') ? (
                 <Image
-                  source={{ uri: placePhotoSource(pick.photoRef)?.uri }}
+                  source={{ uri: placePhotoSource(pick.photoRef, 'thumb')?.uri }}
                   style={StyleSheet.absoluteFill}
                   contentFit="cover"
                   transition={160}

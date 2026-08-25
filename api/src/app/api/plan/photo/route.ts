@@ -3,7 +3,16 @@ import { readLinkToken } from '@/lib/links';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const MEDIA_MAX_PX = 1200;
+/**
+ * How large a photo to ask Google for, by where it is going.
+ *
+ * Every one of these used to be fetched at 1200px, including the 34pt square
+ * on an arranged row, which is roughly a megabyte to draw a thumbnail. The
+ * size is not signed, because it changes nothing about which photo the token
+ * authorises: it only decides how many pixels come back.
+ */
+const MEDIA_SIZES: Record<string, number> = { thumb: 200, card: 800, full: 1400 };
+const DEFAULT_SIZE = 800;
 
 /**
  * One place photo, fetched with our key and handed on without it.
@@ -41,7 +50,8 @@ export async function GET(request: Request) {
 
   try {
     const media = new URL(`https://places.googleapis.com/v1/${ref}/media`);
-    media.searchParams.set('maxHeightPx', String(MEDIA_MAX_PX));
+    const size = MEDIA_SIZES[params.get('s') ?? ''] ?? DEFAULT_SIZE;
+    media.searchParams.set('maxHeightPx', String(size));
     media.searchParams.set('skipHttpRedirect', 'true');
 
     const response = await fetch(media, {
@@ -66,6 +76,8 @@ export async function GET(request: Request) {
         // URL this points at, and private keeps it out of shared caches, since
         // the token in the request names one photo for one caller.
         'Cache-Control': 'private, max-age=3600',
+        // Two sizes of the same photo are two different responses.
+        Vary: 'Accept',
       },
     });
   } catch (error) {

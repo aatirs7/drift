@@ -336,13 +336,20 @@ export function completePlanSession(sessionId: string) {
  * provider answers null for everything, so that is the whole app until a real
  * provider is configured.
  */
-export function placePhotoSource(photoRef: string | null | undefined): { uri: string } | null {
+export type PhotoSize = 'thumb' | 'card' | 'full';
+
+export function placePhotoSource(
+  photoRef: string | null | undefined,
+  size: PhotoSize = 'card'
+): { uri: string } | null {
   if (!photoRef || !isApiConfigured()) return null;
   // Already a path on our API with its own signed token in it, because an
   // Image cannot send an Authorization header. All that is missing is where
-  // the API lives. A reference that is somehow absolute is left alone.
-  const uri = photoRef.startsWith('http') ? photoRef : `${BASE_URL}${photoRef}`;
-  return { uri };
+  // the API lives, and how big the picture needs to be: a 34pt square in a
+  // row does not want the same file as a photograph filling a card. A
+  // reference that is somehow absolute is left alone.
+  const base = photoRef.startsWith('http') ? photoRef : `${BASE_URL}${photoRef}`;
+  return { uri: `${base}&s=${size}` };
 }
 
 export function createDocument(
