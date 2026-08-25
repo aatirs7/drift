@@ -104,6 +104,32 @@ export type ToolOutcome = {
  * of only two ways an id ever gets in. That is the whole mechanism: the gate
  * later asks a question this function is almost the sole answer to.
  */
+/**
+ * A candidate as the model needs to see it, which is less than we hold.
+ *
+ * The ledger keeps the whole candidate, because the gate and the card need it.
+ * The model gets a projection, and the difference is not cosmetic: photoRef is
+ * a signed URL a few hundred characters long, and a search returns a dozen
+ * candidates whose tool result is replayed into the context on every
+ * subsequent turn. Sending it multiplied the input of a single planning
+ * session roughly tenfold the day a real provider was wired, from about
+ * twenty thousand tokens to two hundred and thirty thousand.
+ *
+ * The model cannot use a photo, a rating count or a postcode. It picks places
+ * and paces a day, so it gets what that needs and nothing else.
+ */
+function forModel(candidate: PlaceCandidate) {
+  return {
+    placeId: candidate.placeId,
+    name: candidate.name,
+    area: candidate.area,
+    category: candidate.category,
+    rating: candidate.rating,
+    priceLevel: candidate.priceLevel,
+    hours: candidate.hours,
+  };
+}
+
 export async function runPlaceTool(
   ledger: PlaceLedger,
   name: string,
@@ -130,7 +156,7 @@ export async function runPlaceTool(
             isError: false,
           };
         }
-        return { result: { candidates }, isError: false };
+        return { result: { candidates: candidates.map(forModel) }, isError: false };
       }
 
       case 'check_open': {

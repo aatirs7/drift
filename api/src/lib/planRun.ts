@@ -167,6 +167,51 @@ export function planStream(input: PlanRunInput): ReadableStream<Uint8Array> {
   });
 }
 
+/**
+ * Tools, with the last one marked so the whole block is cached.
+ *
+ * A cache breakpoint covers everything before it, so one mark on the final
+ * tool caches the system prompt and every tool definition together. These do
+ * not change within a session or between sessions, and they are resent in
+ * full on every turn of a loop that runs four to eight times.
+ */
+function cacheableTools(tools: Anthropic.Tool[]): Anthropic.Tool[] {
+  if (tools.length === 0) return tools;
+  return tools.map((tool, index) =>
+    index === tools.length - 1
+      ? { ...tool, cache_control: { type: 'ephemeral' as const } }
+      : tool
+  );
+}
+
+/**
+ * Move the conversation's cache breakpoint to the end of what is now settled.
+ *
+ * This is the one that matters. A tool loop resends the whole conversation
+ * every turn, and the conversation grows by a tool result each time, so by the
+ * fourth turn the same search results have been bought four times. Marking the
+ * last message means everything before it is read from cache at a tenth of the
+ * price, and only the newest exchange is paid for in full.
+ *
+ * The previous mark is cleared first because the number of breakpoints in one
+ * request is capped, and an old one is worth nothing: the cache is a prefix,
+ * so the furthest mark forward is the only one that decides how much of it is
+ * reused.
+ */
+function markCachePoint(messages: Anthropic.MessageParam[]): void {
+  for (const message of messages) {
+    if (typeof message.content === 'string') continue;
+    for (const block of message.content) {
+      if ('cache_control' in block) delete (block as { cache_control?: unknown }).cache_control;
+    }
+  }
+
+  const last = messages[messages.length - 1];
+  if (!last || typeof last.content === 'string' || last.content.length === 0) return;
+  const block = last.content[last.content.length - 1];
+  (block as { cache_control?: { type: 'ephemeral' } }).cache_control = { type: 'ephemeral' };
+}
+
 async function run(input: PlanRunInput, write: Write, meter: PlanMeter): Promise<void> {
   const { spec } = input;
   const client = new Anthropic();
@@ -178,11 +223,15 @@ async function run(input: PlanRunInput, write: Write, meter: PlanMeter): Promise
   let summaryText: string | null = null;
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
+    // The prefix of this request is identical to the last one, so it is read
+    // from the cache rather than bought again. See markCachePoint.
+    markCachePoint(messages);
+
     const stream = client.messages.stream({
       model,
       max_tokens: MAX_TOKENS,
-      system: spec.system,
-      tools: spec.tools,
+      system: [{ type: 'text', text: spec.system, cache_control: { type: 'ephemeral' } }],
+      tools: cacheableTools(spec.tools),
       // Only on models that have them. This is composition against a set of
       // constraints, not a reasoning benchmark, and the gate catches the
       // mistakes that deeper thinking would have caught anyway.
