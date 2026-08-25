@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { ChevronLeft, Search } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 import {
   KeyboardAvoidingView,
@@ -179,46 +179,7 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
       onRequestClose={back}
     >
       <View style={styles.screen}>
-        {stage === 'where' ? (
-          <>
-            <Image
-              source={BACKDROP}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              transition={0}
-              cachePolicy="memory-disk"
-            />
-            <View style={styles.photoScrim} />
-
-            {/* The prompt sits at the top, so the top has to be dark enough
-                to carry white type. Same scrim the hero uses, same reason. */}
-            <LinearGradient
-              colors={easedScrim(TOP_SCRIM_ALPHA + 0.3)}
-              locations={easedGradientLocations}
-              start={{ x: 0.5, y: 1 }}
-              end={{ x: 0.5, y: 0 }}
-              style={styles.topScrim}
-            />
-
-            <LinearGradient
-              colors={easedGradientColors}
-              locations={easedGradientLocations}
-              start={{ x: 0.5, y: 0.25 }}
-              end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-          </>
-        ) : (
-          // The calendar needs a plain field behind it. HeroPhoto ends on
-          // exactly `bg`, so below the band there is nothing to compete with
-          // the day numbers, which a full bleed photo always does.
-          <View style={[styles.band, { height: Math.round(height * BAND_RATIO) }]}>
-            <HeroPhoto source={BACKDROP} heightRatio={BAND_RATIO} />
-            {/* The destination sits on this band as a dim micro-label, and
-                dim grey on bright snow is unreadable. */}
-            <View style={styles.bandScrim} />
-          </View>
-        )}
+        <Backdrop stage={stage} height={height} />
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -252,10 +213,16 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
                   value={query}
                   onChangeText={(text) => {
                     setQuery(text);
-                    setDestination(null);
+                    // Only when there is something to clear. Setting it on
+                    // every keystroke was a second render per character.
+                    if (destination) setDestination(null);
                   }}
                   placeholder="Search a city"
-                  autoCapitalize="words"
+                  // Not "words". iOS rewrites the text as you type under that,
+                  // and a controlled input then fights the native field.
+                  // Matching is case insensitive on both sides anyway, and
+                  // selecting a result replaces the text outright.
+                  autoCapitalize="none"
                   autoFocus
                 />
               </View>
@@ -301,6 +268,68 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
     </Modal>
   );
 }
+
+/**
+ * The photo behind the flow, memoized on purpose.
+ *
+ * It does not depend on anything the user types, but it used to re-render on
+ * every keystroke along with two eleven stop gradients, because it lived
+ * inline in the component. A controlled TextInput whose re-render is slow
+ * falls out of step with the native text field, and that is what made letters
+ * appear to glitch while typing a destination.
+ */
+const Backdrop = memo(function Backdrop({
+  stage,
+  height,
+}: {
+  stage: 'where' | 'when';
+  height: number;
+}) {
+  if (stage === 'when') {
+    // The calendar needs a plain field behind it. HeroPhoto ends on exactly
+    // `bg`, so below the band there is nothing to compete with the day
+    // numbers, which a full bleed photo always does.
+    return (
+      <View style={[styles.band, { height: Math.round(height * BAND_RATIO) }]}>
+        <HeroPhoto source={BACKDROP} heightRatio={BAND_RATIO} />
+        {/* The destination sits on this band as a dim micro-label, and dim
+            grey on bright snow is unreadable. */}
+        <View style={styles.bandScrim} />
+      </View>
+    );
+  }
+
+  return (
+    <>
+      <Image
+        source={BACKDROP}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        transition={0}
+        cachePolicy="memory-disk"
+      />
+      <View style={styles.photoScrim} />
+
+      {/* The prompt sits at the top, so the top has to be dark enough to
+          carry white type. Same scrim the hero uses, same reason. */}
+      <LinearGradient
+        colors={easedScrim(TOP_SCRIM_ALPHA + 0.3)}
+        locations={easedGradientLocations}
+        start={{ x: 0.5, y: 1 }}
+        end={{ x: 0.5, y: 0 }}
+        style={styles.topScrim}
+      />
+
+      <LinearGradient
+        colors={easedGradientColors}
+        locations={easedGradientLocations}
+        start={{ x: 0.5, y: 0.25 }}
+        end={{ x: 0.5, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </>
+  );
+});
 
 const styles = StyleSheet.create({
   screen: {
