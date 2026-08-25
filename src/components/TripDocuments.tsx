@@ -1,6 +1,5 @@
-import { Plus } from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import { useTrips } from '@/data/store';
 import type { TripDocument } from '@/data/types';
@@ -15,12 +14,11 @@ import {
   titleFromFilename,
   uploadDocument,
 } from '@/lib/upload';
-import { colors } from '@/theme/colors';
-import { ICON_SIZE, ICON_STROKE, SCREEN_PAD } from '@/theme/layout';
+import { SCREEN_PAD } from '@/theme/layout';
 import { t } from '@/theme/type';
+import { AddRow } from './AddRow';
 import { DocumentSheet } from './DocumentSheet';
 import { ListRow } from './ListRow';
-import { PillButton } from './PillButton';
 import { SectionLabel } from './SectionLabel';
 
 type Props = {
@@ -112,7 +110,12 @@ export function TripDocuments({ tripId, documents }: Props) {
 
   return (
     <>
-      <SectionLabel label="Other documents" />
+      {/*
+        The label earns its place only once there is something under it. An
+        empty section that announces itself, and then draws a dashed box to
+        hold nothing, is two pieces of furniture for a room nobody is in.
+      */}
+      {documents.length > 0 ? <SectionLabel label="Other documents" /> : null}
 
       {documents.map((document, i) => (
         <ListRow
@@ -133,17 +136,13 @@ export function TripDocuments({ tripId, documents }: Props) {
         />
       ))}
 
-      <View style={styles.add}>
-        <PillButton
-          label="Add document"
-          onPress={add}
-          variant="dashed"
-          glyph={
-            <Plus size={ICON_SIZE} strokeWidth={ICON_STROKE} color={colors.textTertiary} />
-          }
-        />
-        {note ? <Text style={[t('rowMeta'), styles.note]}>{note}</Text> : null}
-      </View>
+      {/*
+        The same quiet row whether this is the first document or the sixth.
+        The dashed box it replaces was the loudest thing on a trip page that
+        had nothing on it, which put the emphasis on paperwork.
+      */}
+      <AddRow label="Add document" onPress={add} />
+      {note ? <Text style={[t('rowMeta'), styles.note]}>{note}</Text> : null}
 
       <DocumentSheet
         visible={sheet !== null}
@@ -162,12 +161,8 @@ export function TripDocuments({ tripId, documents }: Props) {
 }
 
 const styles = StyleSheet.create({
-  add: {
-    paddingHorizontal: SCREEN_PAD,
-    paddingTop: 16,
-  },
   note: {
-    paddingTop: 10,
-    textAlign: 'center',
+    paddingHorizontal: SCREEN_PAD,
+    paddingBottom: 10,
   },
 });

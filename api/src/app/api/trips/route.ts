@@ -73,6 +73,9 @@ export async function POST(request: Request) {
         country: body.country,
         startDate: body.startDate,
         endDate: body.endDate,
+        // Empty is stored as null rather than as an empty string, so "has a
+        // taste" is one question everywhere instead of two.
+        taste: body.taste?.trim() || null,
         timezone: place?.timezone ?? null,
         latitude: place?.latitude ?? null,
         longitude: place?.longitude ?? null,

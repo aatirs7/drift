@@ -60,6 +60,9 @@ export async function PATCH(request: Request, { params }: Context) {
     if (body.country !== undefined) patch.country = body.country;
     if (body.startDate !== undefined) patch.startDate = body.startDate;
     if (body.endDate !== undefined) patch.endDate = body.endDate;
+    // Null clears it, which is a real edit and not an omission. That is why
+    // the check is against undefined rather than falsiness.
+    if (body.taste !== undefined) patch.taste = body.taste;
 
     // Moving the destination invalidates both facts geocoded from it. Leaving
     // them would schedule a Tokyo trip's notifications on Lisbon time and show

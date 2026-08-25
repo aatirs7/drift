@@ -49,6 +49,8 @@ export type ApiTrip = {
   endDate: DateString;
   /** IANA zone, resolved server side at creation. Scheduling only. */
   timezone: string | null;
+  /** The traveller's own words about the trip. Null when never asked. */
+  taste: string | null;
   heroImageUrl: string | null;
   heroAuthorName: string | null;
   heroAuthorUrl: string | null;
@@ -152,8 +154,23 @@ export function createTrip(input: {
   country: string;
   startDate: DateString;
   endDate: DateString;
+  taste?: string;
 }): Promise<{ trip: ApiTrip }> {
   return request('/api/trips', { method: 'POST', body: JSON.stringify(input) });
+}
+
+/**
+ * Change what a trip is, after it exists.
+ *
+ * Today only the taste needs this, from "Make this the trip's taste" on the
+ * planner's results screen. Null clears it, which is why the field is nullable
+ * rather than merely optional.
+ */
+export function updateTrip(
+  id: string,
+  input: { taste?: string | null }
+): Promise<{ trip: ApiTrip }> {
+  return request(`/api/trips/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
 }
 
 export function deleteTrip(id: string): Promise<{ deleted: string }> {

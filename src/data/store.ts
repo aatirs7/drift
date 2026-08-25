@@ -22,6 +22,7 @@ import {
   fetchTrips,
   isApiConfigured,
   renameDocument,
+  updateTrip,
 } from '@/lib/api';
 import { todayString } from '@/lib/dates';
 import { requestPermission } from '@/lib/notifications';
@@ -58,6 +59,8 @@ export type NewTripInput = {
   country: string;
   startDate: DateString;
   endDate: DateString;
+  /** What kind of trip this is, in the traveller's words. Creation stage three. */
+  taste?: string;
 };
 
 export type NewItemInput = {
@@ -98,6 +101,8 @@ export type TripsState = {
   /** Resolves to the created trip's id, so the caller can navigate to it. */
   addTrip: (input: NewTripInput) => Promise<string>;
   addItem: (tripId: string, input: NewItemInput) => void;
+  /** Rewrite what kind of trip this is. From the planner's results screen. */
+  setTaste: (tripId: string, taste: string) => void;
   removeTrip: (id: string) => void;
   removeItem: (id: string) => void;
   /** The upload has already happened. This records the row. */
@@ -130,6 +135,7 @@ function toTrip(trip: ApiTrip): Trip {
     startDate: trip.startDate,
     endDate: trip.endDate,
     timezone: trip.timezone,
+    taste: trip.taste ?? null,
     hero: heroFor(trip),
     planSupported: trip.planSupported ?? false,
     credit:
@@ -225,6 +231,10 @@ export function TripsProvider({ children }: { children: ReactNode }) {
     const optimistic: Trip = {
       id: tempId('trip'),
       ...input,
+      // Stored as null when empty, the same rule the server applies, so the
+      // optimistic row and the row that replaces it answer "has a taste"
+      // identically and the planner does not change its mind mid flight.
+      taste: input.taste?.trim() || null,
       hero: DEFAULT_HERO,
       timezone: null,
     };
@@ -289,6 +299,35 @@ export function TripsProvider({ children }: { children: ReactNode }) {
           error: message(error, 'Could not save the item.'),
         }));
       });
+  }, []);
+
+  /**
+   * Change the trip's taste, from "Make this the trip's taste".
+   *
+   * Optimistic and not awaited, like addItem: the user is mid planning and the
+   * only thing this changes is what future days start from. A failure rolls
+   * the words back rather than leaving the screen claiming something the
+   * server never accepted.
+   */
+  const setTaste = useCallback((tripId: string, taste: string) => {
+    const before = latest.current.trips.find((t) => t.id === tripId)?.taste ?? null;
+    const next = taste.trim() || null;
+
+    setData((current) => ({
+      ...current,
+      trips: current.trips.map((t) => (t.id === tripId ? { ...t, taste: next } : t)),
+      error: null,
+    }));
+
+    if (!isApiConfigured()) return;
+
+    void updateTrip(tripId, { taste: next }).catch((error: unknown) => {
+      setData((current) => ({
+        ...current,
+        trips: current.trips.map((t) => (t.id === tripId ? { ...t, taste: before } : t)),
+        error: message(error, 'Could not save what kind of trip this is.'),
+      }));
+    });
   }, []);
 
   const removeTrip = useCallback((id: string) => {
@@ -409,6 +448,7 @@ export function TripsProvider({ children }: { children: ReactNode }) {
       refresh: () => void load(),
       addTrip,
       addItem,
+      setTaste,
       removeTrip,
       removeItem,
       addDocument,
@@ -420,6 +460,7 @@ export function TripsProvider({ children }: { children: ReactNode }) {
       load,
       addTrip,
       addItem,
+      setTaste,
       removeTrip,
       removeItem,
       addDocument,

@@ -109,6 +109,21 @@ export const trips = pgTable(
     latitude: real('latitude'),
     longitude: real('longitude'),
 
+    /**
+     * The traveller's own words about this trip.
+     *
+     * "first time in Japan, food obsessed, one slow day". Captured at creation
+     * and sent as context with every planning call for the trip, so the
+     * planner starts from what this person wants rather than from what a city
+     * is famous for.
+     *
+     * Nullable and free text on purpose. It is never parsed, matched or
+     * enumerated: it goes to the model as written, and a trip with nothing
+     * here simply plans without it. A per-day ask layers on top of this rather
+     * than replacing it, and the day ask is weighted higher.
+     */
+    taste: text('taste'),
+
     heroImageUrl: text('hero_image_url'),
     // Unsplash requires the photographer and Unsplash both be credited and
     // linked wherever the photo appears, so the attribution travels with the

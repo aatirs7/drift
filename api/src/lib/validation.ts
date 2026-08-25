@@ -16,6 +16,9 @@ export const createTripSchema = z
     country: z.string().min(1).max(120),
     startDate: DATE,
     endDate: DATE,
+    // The traveller's own words about the trip, from creation stage three.
+    // Free text, never parsed, and absent is an ordinary answer.
+    taste: z.string().max(600).optional(),
     heroImageUrl: z.string().url().optional(),
   })
   .refine((value) => value.startDate <= value.endDate, {
@@ -29,6 +32,8 @@ export const updateTripSchema = z
     country: z.string().min(1).max(120).optional(),
     startDate: DATE.optional(),
     endDate: DATE.optional(),
+    // Nullable so the trip's taste can be cleared, not only rewritten.
+    taste: z.string().max(600).nullable().optional(),
     // Setting this marks the hero as custom, so the fetcher leaves it alone.
     heroImageUrl: z.string().url().nullable().optional(),
   })

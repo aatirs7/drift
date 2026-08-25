@@ -54,20 +54,20 @@ export const ONBOARDING_HEROES = {
 
 export const TRIPS: Trip[] = [
   // Current
-  { id: 'kyoto', city: 'Kyoto', country: 'Japan', startDate: '2026-09-13', endDate: '2026-09-24', timezone: 'Asia/Tokyo', hero: heroes.kyoto },
+  { id: 'kyoto', city: 'Kyoto', country: 'Japan', startDate: '2026-09-13', endDate: '2026-09-24', timezone: 'Asia/Tokyo', taste: null, hero: heroes.kyoto },
 
   // Upcoming
-  { id: 'tromso', city: 'Tromso', country: 'Norway', startDate: '2026-11-03', endDate: '2026-11-09', timezone: 'Europe/Oslo', hero: heroes.tromso },
-  { id: 'vancouver', city: 'Vancouver', country: 'Canada', startDate: '2026-12-11', endDate: '2026-12-17', timezone: 'America/Vancouver', hero: heroes.vancouver },
-  { id: 'copenhagen', city: 'Copenhagen', country: 'Denmark', startDate: '2027-01-16', endDate: '2027-01-21', timezone: 'Europe/Copenhagen', hero: heroes.copenhagen },
-  { id: 'porto', city: 'Porto', country: 'Portugal', startDate: '2027-02-24', endDate: '2027-03-02', timezone: 'Europe/Lisbon', hero: heroes.porto },
+  { id: 'tromso', city: 'Tromso', country: 'Norway', startDate: '2026-11-03', endDate: '2026-11-09', timezone: 'Europe/Oslo', taste: null, hero: heroes.tromso },
+  { id: 'vancouver', city: 'Vancouver', country: 'Canada', startDate: '2026-12-11', endDate: '2026-12-17', timezone: 'America/Vancouver', taste: null, hero: heroes.vancouver },
+  { id: 'copenhagen', city: 'Copenhagen', country: 'Denmark', startDate: '2027-01-16', endDate: '2027-01-21', timezone: 'Europe/Copenhagen', taste: null, hero: heroes.copenhagen },
+  { id: 'porto', city: 'Porto', country: 'Portugal', startDate: '2027-02-24', endDate: '2027-03-02', timezone: 'Europe/Lisbon', taste: null, hero: heroes.porto },
 
   // Past
-  { id: 'taipei', city: 'Taipei', country: 'Taiwan', startDate: '2026-05-08', endDate: '2026-05-17', timezone: 'Asia/Taipei', hero: heroes.taipei },
-  { id: 'naples', city: 'Naples', country: 'Italy', startDate: '2026-04-11', endDate: '2026-04-19', timezone: 'Europe/Rome', hero: heroes.naples },
-  { id: 'reykjavik', city: 'Reykjavik', country: 'Iceland', startDate: '2026-02-21', endDate: '2026-02-26', timezone: 'Atlantic/Reykjavik', hero: heroes.reykjavik },
-  { id: 'seville', city: 'Seville', country: 'Spain', startDate: '2025-11-14', endDate: '2025-11-20', timezone: 'Europe/Madrid', hero: heroes.seville },
-  { id: 'florence', city: 'Florence', country: 'Italy', startDate: '2025-09-26', endDate: '2025-10-02', timezone: 'Europe/Rome', hero: heroes.florence },
+  { id: 'taipei', city: 'Taipei', country: 'Taiwan', startDate: '2026-05-08', endDate: '2026-05-17', timezone: 'Asia/Taipei', taste: null, hero: heroes.taipei },
+  { id: 'naples', city: 'Naples', country: 'Italy', startDate: '2026-04-11', endDate: '2026-04-19', timezone: 'Europe/Rome', taste: null, hero: heroes.naples },
+  { id: 'reykjavik', city: 'Reykjavik', country: 'Iceland', startDate: '2026-02-21', endDate: '2026-02-26', timezone: 'Atlantic/Reykjavik', taste: null, hero: heroes.reykjavik },
+  { id: 'seville', city: 'Seville', country: 'Spain', startDate: '2025-11-14', endDate: '2025-11-20', timezone: 'Europe/Madrid', taste: null, hero: heroes.seville },
+  { id: 'florence', city: 'Florence', country: 'Italy', startDate: '2025-09-26', endDate: '2025-10-02', timezone: 'Europe/Rome', taste: null, hero: heroes.florence },
 ];
 
 export const TRIP_ITEMS: TripItem[] = [

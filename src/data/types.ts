@@ -55,6 +55,14 @@ export type Trip = {
    * rather than offering a button whose only outcome is an apology.
    */
   planSupported?: boolean;
+  /**
+   * What kind of trip this is, in the traveller's own words.
+   *
+   * Captured at creation and sent to the planner as context. Null means the
+   * question was never answered, which is an ordinary state: the planner then
+   * asks for a day's intent instead of assuming one.
+   */
+  taste: string | null;
   credit?: HeroCredit;
   /**
    * IANA zone for the destination, for example Asia/Tokyo.

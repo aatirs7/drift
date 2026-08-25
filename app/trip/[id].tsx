@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddItemSheet } from '@/components/AddItemSheet';
+import { AddRow } from '@/components/AddRow';
 import { PillButton } from '@/components/PillButton';
 import { PlannerSheet } from '@/components/PlannerSheet';
 import { CalendarStrip } from '@/components/CalendarStrip';
@@ -18,6 +19,7 @@ import { Countdown, DayTicks } from '@/components/TripProgress';
 import type { PlanScope } from '@/data/planBlocks';
 import { useTrips } from '@/data/store';
 import { confirmDeleteItem, openTripMenu } from '@/lib/confirm';
+import { formatShortDate } from '@/lib/dates';
 import { iconForType } from '@/lib/icons';
 import { locationOf, openInMaps } from '@/lib/maps';
 import {
@@ -138,16 +140,24 @@ export default function TripDetail() {
             selected={day}
             onSelect={setSelected}
           />
+        </View>
 
-          {/*
-            The selected day's temperature, at the boundary below the strip.
-            Absent for a day outside the forecast window, a past day, a trip
-            with no coordinate, and offline. Weather never shows a placeholder,
-            so there is nothing here rather than a dash.
-          */}
-          {temperature ? (
-            <Text style={[t('rowMeta'), styles.temperature]}>{temperature}</Text>
-          ) : null}
+        {/*
+          The day, and its temperature.
+
+          The temperature used to float absolutely at the bottom right of the
+          calendar block, which put it on top of the selected day's circle: 87
+          degrees struck through the number 5. Giving it a row of its own,
+          opposite the date it belongs to, says the same thing and cannot
+          collide with anything.
+
+          Weather is absent for a day outside the forecast window, a past day,
+          a trip with no coordinate, and offline. It never shows a placeholder,
+          so there is nothing on the right rather than a dash.
+        */}
+        <View style={styles.dayHeader}>
+          <Text style={t('microLabel')}>{formatShortDate(day)}</Text>
+          {temperature ? <Text style={t('rowMeta')}>{temperature}</Text> : null}
         </View>
 
         {items.length > 0 ? (
@@ -177,30 +187,36 @@ export default function TripDetail() {
             );
           })
         ) : (
+          /*
+            An empty day, with no container drawn around it.
+
+            One line saying so, one offer, and one quiet way to do it yourself.
+            The box that used to be here, and the second full width pill, made
+            an empty day look like an error state. It is not one: most days of
+            most trips are empty most of the time.
+          */
           <View style={styles.emptyDay}>
-            <Text style={[t('rowSubtitle'), styles.nothing]}>Nothing planned for this day.</Text>
-            <PillButton
-              label="Add your first item"
-              onPress={() => setAdding(true)}
-              variant="outline"
-            />
+            <Text style={[t('rowSubtitle'), styles.nothing]}>Nothing planned yet</Text>
             {/*
               Only when the places provider covers this destination. A planner
               that cannot verify anywhere here can only apologise, and that is
               known before the button is drawn.
-              The container has no gap, so the second pill carries its own.
             */}
             {trip.planSupported ? (
-              <View style={styles.planPill}>
-                <PillButton
-                  label="Plan this day"
-                  onPress={() => setPlanning({ kind: 'day', date: day })}
-                  variant="outline"
-                />
-              </View>
+              <PillButton
+                label="Plan this day"
+                onPress={() => setPlanning({ kind: 'day', date: day })}
+                variant="outline"
+              />
             ) : null}
           </View>
         )}
+
+        {/*
+          Under the last item, or under the empty day's pill. The same row
+          either way, because adding one yourself is the same act in both.
+        */}
+        <AddRow label="Add manually" onPress={() => setAdding(true)} />
 
         {/*
           Always rendered, unlike the other sections. An empty documents
@@ -254,17 +270,19 @@ const styles = StyleSheet.create({
   progress: {
     paddingHorizontal: SCREEN_PAD,
   },
-  temperature: {
-    position: 'absolute',
-    right: SCREEN_PAD,
-    bottom: 0,
-  },
   calendar: {
     marginTop: 22,
-    marginBottom: 14,
     paddingTop: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.hairline,
+  },
+  dayHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SCREEN_PAD,
+    paddingTop: 16,
+    paddingBottom: 6,
   },
   missing: {
     flex: 1,
@@ -275,9 +293,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SCREEN_PAD,
   },
   nothing: {
-    paddingVertical: 18,
-  },
-  planPill: {
-    marginTop: 10,
+    paddingTop: 10,
+    paddingBottom: 16,
   },
 });
