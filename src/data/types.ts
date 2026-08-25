@@ -18,6 +18,8 @@
 
 import type { ImageSourcePropType } from 'react-native';
 
+import type { PlanSessionSummary } from './planBlocks';
+
 export type ItemType = 'flight' | 'train' | 'hotel' | 'food' | 'activity' | 'other';
 
 /**
@@ -58,11 +60,22 @@ export type Trip = {
   /**
    * What kind of trip this is, in the traveller's own words.
    *
-   * Captured at creation and sent to the planner as context. Null means the
-   * question was never answered, which is an ordinary state: the planner then
-   * asks for a day's intent instead of assuming one.
+   * Captured at creation and sent to the planner as context for every day it
+   * ever plans. Null or empty means the question was never answered, which is
+   * an ordinary state: the planner then asks for that day's intent first
+   * instead of assuming one, and goes straight to cards when it can.
+   *
+   * Required rather than optional so every construction site has to say what
+   * it means. Seed trips say null.
    */
   taste: string | null;
+  /**
+   * Plans left in progress, one per day at most.
+   *
+   * Empty for every trip that has none, so the day body can ask this without
+   * a second request and without a nullable check at the call site.
+   */
+  planSessions: PlanSessionSummary[];
   credit?: HeroCredit;
   /**
    * IANA zone for the destination, for example Asia/Tokyo.

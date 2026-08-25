@@ -62,7 +62,8 @@ export function tripName(trip: Trip): string {
 }
 
 const ARROW = '›';
-const DOT = '·';
+/** The app's separator glyph, between a place and its meta. */
+export const DOT = '·';
 
 /** "Fri, Oct 3  >  Mon, Oct 12  .  10 Days" with the glyphs from the images. */
 export function formatTripRange(trip: Trip): string {

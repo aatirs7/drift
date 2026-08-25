@@ -135,6 +135,25 @@ export function openDocumentMenu(title: string, onRename: () => void, onDelete: 
 }
 
 /**
+ * Long press on a plan in progress.
+ *
+ * Two steps, like deleting a trip, because the picks are the only thing the
+ * session holds and they are gone afterwards. Nothing in the itinerary is
+ * touched either way: an abandoned plan never wrote anything to begin with,
+ * and the confirmation says so rather than implying items are at risk.
+ */
+export function confirmDiscardPlan(onConfirm: () => void) {
+  sheet('Planning in progress', 'Discard plan', () => {
+    alert(
+      'Discard this plan?',
+      'The places you picked are lost. Nothing in your itinerary changes.',
+      'Discard',
+      onConfirm
+    );
+  });
+}
+
+/**
  * The Trip Detail overflow menu.
  *
  * Plan sits first because it is the only thing here anyone opens this menu to

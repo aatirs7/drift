@@ -138,6 +138,7 @@ function toTrip(trip: ApiTrip): Trip {
     taste: trip.taste ?? null,
     hero: heroFor(trip),
     planSupported: trip.planSupported ?? false,
+    planSessions: trip.planSessions ?? [],
     credit:
       trip.heroAuthorName && trip.heroAuthorUrl
         ? { authorName: trip.heroAuthorName, authorUrl: trip.heroAuthorUrl }
@@ -235,6 +236,8 @@ export function TripsProvider({ children }: { children: ReactNode }) {
       // optimistic row and the row that replaces it answer "has a taste"
       // identically and the planner does not change its mind mid flight.
       taste: input.taste?.trim() || null,
+      // A trip one second old has never been planned.
+      planSessions: [],
       hero: DEFAULT_HERO,
       timezone: null,
     };

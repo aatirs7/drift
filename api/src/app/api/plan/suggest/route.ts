@@ -11,7 +11,7 @@ import { type ModelBlock, suggestRequestSchema } from '@/lib/planBlocks';
 import { createPlaceLedger, verifyPlace } from '@/lib/planGate';
 import { CARDS_PER_HAND, SUGGEST_TOOLS, buildSuggestSystemPrompt, buildSuggestUserMessage } from '@/lib/planPrompt';
 import { claimPlanSession } from '@/lib/planQuota';
-import { ndjson, noteStream } from '@/lib/planResponse';
+import { ndjson, noteStream, replayStream } from '@/lib/planResponse';
 import { type Review, type Write, planStream } from '@/lib/planRun';
 import { activeSessionById, activeSessionForDay, saveDealtHand, startSession } from '@/lib/planSession';
 
@@ -113,6 +113,18 @@ export async function POST(request: Request) {
       session.ask.trim() ||
       trip.taste?.trim() ||
       `A good day in ${trip.city}.`;
+
+    /*
+      Resuming replays the stored hand and calls no model at all.
+
+      A resume is an explicit `sessionId` with no new `ask`; re-asking is the
+      same call with one. Nothing here claims quota, because the session
+      already claimed it when it started, which is what makes "resume is free"
+      true rather than merely cheap.
+    */
+    if (body.sessionId && !body.ask?.trim() && session.cards.length > 0) {
+      return ndjson(replayStream({ sessionId: session.id, ask, cards: session.cards }));
+    }
 
     const items = await db.query.tripItems.findMany({
       where: and(eq(tripItems.tripId, trip.id), eq(tripItems.date, body.date)),
