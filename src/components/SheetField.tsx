@@ -71,6 +71,8 @@ type InputProps = {
   autoFocus?: boolean;
   keyboardType?: 'default' | 'numbers-and-punctuation';
   onSubmitEditing?: () => void;
+  /** Cities and places are proper nouns, so they read better capitalised. */
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
 };
 
 /** The value line of a field that takes typing. */
@@ -81,6 +83,7 @@ export function FieldInput({
   autoFocus,
   keyboardType = 'default',
   onSubmitEditing,
+  autoCapitalize = 'sentences',
 }: InputProps) {
   return (
     <TextInput
@@ -92,6 +95,15 @@ export function FieldInput({
       keyboardType={keyboardType}
       keyboardAppearance="dark"
       returnKeyType="done"
+      // Every field in these sheets is a proper noun, an address or a code:
+      // a destination, a hotel name, a station, a flight number like SK682.
+      // Autocorrect fights all of them, and it fought the destination search
+      // hardest because it rewrites the query as you type it.
+      autoCorrect={false}
+      spellCheck={false}
+      autoComplete="off"
+      textContentType="none"
+      autoCapitalize={autoCapitalize}
       onSubmitEditing={onSubmitEditing}
       style={[t('sheetValue'), styles.input]}
     />

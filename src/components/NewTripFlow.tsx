@@ -255,6 +255,7 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
                     setDestination(null);
                   }}
                   placeholder="Search a city"
+                  autoCapitalize="words"
                   autoFocus
                 />
               </View>
