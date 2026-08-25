@@ -117,6 +117,9 @@ health:
 | GET | `/weather?tripId=` | cached daily forecast, empty outside the 10 day window |
 | GET | `/photos?city=&country=` | hero preview for the creation flow, no download ping |
 | PATCH DELETE | `/documents/{id}` | |
+| POST | `/plan/suggest` | NDJSON, deals 6 to 8 verified places for one day |
+| POST | `/plan/arrange` | NDJSON, sequences the picks around the day's booked items |
+| GET PATCH | `/plan/session` | the active plan for a day, and ending one |
 
 ### Auth
 

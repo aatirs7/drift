@@ -7,10 +7,9 @@ import { badRequest, notFound, serverError } from '@/lib/http';
 import { newId } from '@/lib/ids';
 import { withCache } from '@/lib/placeCache';
 import { getPlacesProvider } from '@/lib/places';
-import { PLAN_SCHEMA_VERSION, planRequestSchema } from '@/lib/planBlocks';
-import { createPlanSession } from '@/lib/planGate';
+import { LEGACY_SCHEMA_VERSION, planRequestSchema, planStream } from '@/lib/legacy/planV2';
+import { createPlaceLedger } from '@/lib/planGate';
 import { claimPlanSession } from '@/lib/planQuota';
-import { planStream } from '@/lib/planRun';
 import { addDays } from '@/lib/weather';
 
 export const runtime = 'nodejs';
@@ -25,7 +24,12 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 /**
- * The planner.
+ * The planner, v2, retired.
+ *
+ * v3 replaced this with /api/plan/suggest and /api/plan/arrange. It is still
+ * here, and still works, only because a shipped build is still calling it.
+ * Everything it needs lives in lib/legacy/planV2.ts, and the two go away
+ * together the day the client stops.
  *
  * Everything that can produce a status code happens before the stream opens,
  * because the status is fixed the moment the first byte is written. Auth, body
@@ -80,7 +84,7 @@ export async function POST(request: Request) {
     }
 
     const destination = `${trip.city}, ${trip.country}`;
-    const session = createPlanSession(withCache(getPlacesProvider()), destination);
+    const ledger = createPlaceLedger(withCache(getPlacesProvider()), destination);
 
     return ndjson(
       planStream({
@@ -103,7 +107,7 @@ export async function POST(request: Request) {
         })),
         answers: body.answers,
         historyCount: body.history?.length ?? 0,
-        session,
+        ledger,
       })
     );
   } catch (error) {
@@ -142,7 +146,7 @@ function noteStream(text: string): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(
-        encoder.encode(`${JSON.stringify({ t: 'header', version: PLAN_SCHEMA_VERSION })}\n`)
+        encoder.encode(`${JSON.stringify({ t: 'header', version: LEGACY_SCHEMA_VERSION })}\n`)
       );
       controller.enqueue(
         encoder.encode(`${JSON.stringify({ t: 'note', id: newId('nb'), text })}\n`)

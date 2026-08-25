@@ -6,6 +6,7 @@ import { ownerId, requireAuth } from '@/lib/auth';
 import { badRequest, ok, serverError } from '@/lib/http';
 import { resolvePlace } from '@/lib/geocode';
 import { newId } from '@/lib/ids';
+import { withPlanSessions } from '@/lib/planSession';
 import { withPlanSupport } from '@/lib/planSupport';
 import { findHeroPhoto } from '@/lib/unsplash';
 import { createTripSchema } from '@/lib/validation';
@@ -27,10 +28,11 @@ export async function GET(request: Request) {
         documents: true,
       },
     });
-    // The client gates the planner's entry points on this, so it has to
-    // arrive with the trip rather than after a second request. A button that
-    // appears and then disappears is worse than one that never appeared.
-    return ok({ trips: await withPlanSupport(rows) });
+    // The client gates the planner's entry points on this, and draws the
+    // resume card from the active sessions, so both have to arrive with the
+    // trip rather than after a second request. A control that appears and then
+    // disappears is worse than one that never appeared.
+    return ok({ trips: await withPlanSessions(await withPlanSupport(rows)) });
   } catch (error) {
     return serverError(error);
   }
@@ -91,7 +93,9 @@ export async function POST(request: Request) {
     // not throw always produced a row.
     if (!row) return serverError(new Error('insert returned no row'));
     const created = { ...row, items: [], documents: [] };
-    const [withSupport] = await withPlanSupport([created]);
+    // A trip made a moment ago has no sessions, and asking anyway is what
+    // keeps the created payload the same shape as every other one.
+    const [withSupport] = await withPlanSessions(await withPlanSupport([created]));
     return ok({ trip: withSupport }, 201);
   } catch (error) {
     return serverError(error);

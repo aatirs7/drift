@@ -1,3 +1,8 @@
+import type {
+  PlaceDetail,
+  PlanSessionStatus,
+  PlanSessionSummary,
+} from '@/data/planBlocks';
 import type { DateString, ItemMeta, ItemSource, ItemType, TimeString } from '@/data/types';
 import { currentOwner } from './lock';
 
@@ -49,8 +54,21 @@ export type ApiTrip = {
   endDate: DateString;
   /** IANA zone, resolved server side at creation. Scheduling only. */
   timezone: string | null;
-  /** The traveller's own words about the trip. Null when never asked. */
+  /**
+   * The traveller's own words about the trip, from creation stage three.
+   *
+   * Null or empty means the planner opens on its intent screen. Anything else
+   * is the standing ask and that screen is skipped.
+   */
   taste: string | null;
+  /**
+   * Plans left in progress on this trip, one per day at most.
+   *
+   * Travels on the trip for the same reason planSupported does: the resume
+   * card has to draw at first paint. A card that appears a moment after the
+   * empty state has already drawn is a flicker, not a feature.
+   */
+  planSessions?: PlanSessionSummary[];
   heroImageUrl: string | null;
   heroAuthorName: string | null;
   heroAuthorUrl: string | null;
@@ -217,6 +235,117 @@ export type ApiWeatherDay = {
  */
 export function fetchWeather(tripId: string): Promise<{ days: ApiWeatherDay[] }> {
   return request(`/api/weather?tripId=${encodeURIComponent(tripId)}`);
+}
+
+/**
+ * The trip's standing taste, in the user's own words.
+ *
+ * Written from creation stage three and from the results feed's "Make this
+ * the trip's taste" link. Empty clears it, which puts the intent screen back
+ * in front of the next day planned.
+ */
+export function updateTripTaste(id: string, taste: string): Promise<{ trip: ApiTrip }> {
+  return request(`/api/trips/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ taste }),
+  });
+}
+
+/**
+ * Everything about one place, for the detail sheet.
+ *
+ * Fetched live on every open and never stored. The provider's terms permit
+ * keeping the id and essentially nothing else, so there is deliberately no
+ * cache here and no place for one to be added: `placeId` is the only field in
+ * the answer that is allowed to reach the database, and it reaches it on an
+ * accepted item rather than through this call.
+ */
+export function fetchPlaceDetail(placeId: string): Promise<{ place: PlaceDetail }> {
+  return request(`/api/plan/place?placeId=${encodeURIComponent(placeId)}`);
+}
+
+/**
+ * The active plan session for one day, or null.
+ *
+ * Null is the ordinary answer and not a failure: most days have never been
+ * planned. The server also expires stale sessions on this read, which is why
+ * there is no cron anywhere near this feature.
+ */
+export function fetchPlanSession(
+  tripId: string,
+  date: DateString
+): Promise<{ session: PlanSessionSummary | null }> {
+  const query = new URLSearchParams({ tripId, date });
+  return request(`/api/plan/session?${query}`);
+}
+
+/**
+ * Ends a session, one way or the other.
+ *
+ * 'abandoned' is Discard plan, and 'completed' is what Add day to trip leaves
+ * behind once the items are written. Neither touches trip_items: abandoning
+ * writes nothing to the itinerary, ever, and completing is a note that the
+ * items already are the record.
+ */
+export function updatePlanSession(
+  sessionId: string,
+  status: Extract<PlanSessionStatus, 'abandoned' | 'completed'>
+): Promise<{ id: string; status: PlanSessionStatus }> {
+  return request('/api/plan/session', {
+    method: 'PATCH',
+    body: JSON.stringify({ sessionId, status }),
+  });
+}
+
+/**
+ * Tell the session which places are picked.
+ *
+ * Picks are the whole value of a resume: without them the card comes back
+ * saying a plan is in progress and nothing was chosen, which is worse than no
+ * card at all. The server filters what it is sent against the hand it dealt,
+ * so this cannot smuggle in a place the gate never vouched for.
+ */
+export function savePlanPicks(
+  sessionId: string,
+  placeIds: string[]
+): Promise<{ id: string; status: PlanSessionStatus }> {
+  return request('/api/plan/session', {
+    method: 'PATCH',
+    body: JSON.stringify({ sessionId, placeIds }),
+  });
+}
+
+export function abandonPlanSession(sessionId: string) {
+  return updatePlanSession(sessionId, 'abandoned');
+}
+
+export function completePlanSession(sessionId: string) {
+  return updatePlanSession(sessionId, 'completed');
+}
+
+/**
+ * An image source for a provider photo reference, or null when there is none.
+ *
+ * A reference is not a URL, and resolving one needs a provider key that never
+ * reaches the bundle, so the bytes come back through the API like a document
+ * does. The bearer token rides in a header rather than the query string
+ * because expo-image can send headers and a URL ends up in logs and caches.
+ *
+ * Null today for every place, because Google Places is not wired and the
+ * server sends no references. Every surface that would show a photo draws its
+ * monochrome field instead, and none of them needs to change when one lands.
+ */
+export function placePhotoSource(
+  photoRef: string | null | undefined
+): { uri: string; headers: Record<string, string> } | null {
+  if (!photoRef || !isApiConfigured()) return null;
+  return {
+    uri: `${BASE_URL}/api/plan/photo?ref=${encodeURIComponent(photoRef)}`,
+    headers: {
+      Authorization: `Bearer ${API_KEY}`,
+      'X-Drift-Owner': currentOwner(),
+    },
+  };
 }
 
 export function createDocument(

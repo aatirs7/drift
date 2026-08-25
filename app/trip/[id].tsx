@@ -6,8 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddItemSheet } from '@/components/AddItemSheet';
 import { AddRow } from '@/components/AddRow';
+import { ResumePlanCard } from '@/components/ResumePlanCard';
 import { PillButton } from '@/components/PillButton';
-import { PlannerSheet } from '@/components/PlannerSheet';
+import { PlanFlow } from '@/components/PlanFlow';
 import { CalendarStrip } from '@/components/CalendarStrip';
 import { HeaderBar } from '@/components/HeaderBar';
 import { HeroCreditLine } from '@/components/HeroCreditLine';
@@ -16,9 +17,9 @@ import { ListRow } from '@/components/ListRow';
 import { TripDocuments } from '@/components/TripDocuments';
 import { StackedDate } from '@/components/StackedDate';
 import { Countdown, DayTicks } from '@/components/TripProgress';
-import type { PlanScope } from '@/data/planBlocks';
 import { useTrips } from '@/data/store';
-import { confirmDeleteItem, openTripMenu } from '@/lib/confirm';
+import { abandonPlanSession, isApiConfigured } from '@/lib/api';
+import { confirmDeleteItem, confirmDiscardPlan, openTripMenu } from '@/lib/confirm';
 import { formatShortDate } from '@/lib/dates';
 import { iconForType } from '@/lib/icons';
 import { locationOf, openInMaps } from '@/lib/maps';
@@ -51,6 +52,7 @@ export default function TripDetail() {
     addItem,
     removeItem,
     removeTrip,
+    refresh,
   } = useTrips();
 
   const trip = trips.find((candidate) => candidate.id === id);
@@ -59,18 +61,18 @@ export default function TripDetail() {
   const status = trip ? tripStatus(trip, today) : 'upcoming';
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  // Null when the planner is closed. The scope is what the sheet plans, so it
-  // is also what says which entry point opened it.
+  // Which day the planner is open on, or null when it is closed. v3 is day
+  // level only: "Plan this trip" is out of scope and its menu row is gone.
+  const [planning, setPlanning] = useState<string | null>(null);
+
   // Creation stage three sends plan=1 when they left through "Start planning",
-  // so the planner opens on the first day the moment they arrive. Held in a
-  // ref rather than read every render, because consuming it once is the point:
-  // closing the planner must not reopen it.
-  const [planning, setPlanning] = useState<PlanScope | null>(null);
+  // so the planner opens on the first day the moment they arrive. Consumed
+  // once, through a ref, because closing the planner must not reopen it.
   const arrived = useRef(false);
   useEffect(() => {
     if (arrived.current || plan !== '1' || !trip) return;
     arrived.current = true;
-    setPlanning({ kind: 'day', date: trip.startDate });
+    setPlanning(trip.startDate);
   }, [plan, trip]);
   const day = selected ?? (trip ? (status === 'current' ? today : trip.startDate) : today);
 
@@ -93,6 +95,8 @@ export default function TripDetail() {
   }
 
   const items = itemsForDate(allItems, trip.id, day);
+  // At most one, because the server keeps a single active session per day.
+  const session = trip.planSessions.find((candidate) => candidate.date === day);
   const documents = allDocuments.filter((doc) => doc.tripId === trip.id);
 
   return (
@@ -107,7 +111,7 @@ export default function TripDetail() {
             onPress: () =>
               openTripMenu(
                 tripName(trip),
-                trip.planSupported ? () => setPlanning({ kind: 'trip' }) : null,
+                null,
                 () => {
                   removeTrip(trip.id);
                   router.back();
@@ -170,7 +174,27 @@ export default function TripDetail() {
           {temperature ? <Text style={t('rowMeta')}>{temperature}</Text> : null}
         </View>
 
-        {items.length > 0 ? (
+        {session ? (
+          /*
+            A plan left half finished stands in place of the empty state, not
+            beside it. A day with picks waiting is not an empty day, and
+            offering "Plan this day" next to it would be offering to throw the
+            picks away.
+          */
+          <ResumePlanCard
+            session={session}
+            onPress={() => setPlanning(day)}
+            onLongPress={() =>
+              confirmDiscardPlan(() => {
+                if (isApiConfigured()) {
+                  void abandonPlanSession(session.id)
+                    .then(() => refresh())
+                    .catch(() => undefined);
+                }
+              })
+            }
+          />
+        ) : items.length > 0 ? (
           items.map((item, i) => {
             // No pin when there is nowhere to go. An affordance that opens an
             // empty map search is worse than no affordance.
@@ -215,7 +239,7 @@ export default function TripDetail() {
             {trip.planSupported ? (
               <PillButton
                 label="Plan this day"
-                onPress={() => setPlanning({ kind: 'day', date: day })}
+                onPress={() => setPlanning(day)}
                 variant="outline"
               />
             ) : null}
@@ -236,16 +260,24 @@ export default function TripDetail() {
         <TripDocuments tripId={trip.id} documents={documents} />
       </ScrollView>
 
-      <PlannerSheet
-        visible={planning !== null}
-        trip={trip}
-        scope={planning}
-        onClose={() => setPlanning(null)}
-        // Ordinary items from here on. The store inserts each optimistically
-        // and itemsForDate sorts the day, so accepted proposals land in place
-        // among whatever was already booked.
-        onAccept={(accepted) => accepted.forEach((input) => addItem(trip.id, input))}
-      />
+      {/*
+        The minimum that opens the v3 flow. This screen is being restructured
+        in parallel (the day header, the resume card and the retired pills),
+        so nothing more is done here than compiling and reaching the planner.
+      */}
+      {planning ? (
+        <PlanFlow
+          visible
+          trip={trip}
+          date={planning}
+          existing={itemsForDate(allItems, trip.id, planning)}
+          onClose={() => setPlanning(null)}
+          // Ordinary items from here on. The store inserts each optimistically
+          // and itemsForDate sorts the day, so arranged picks land in place
+          // among whatever was already booked.
+          onAdd={(accepted) => accepted.forEach((input) => addItem(trip.id, input))}
+        />
+      ) : null}
 
       <AddItemSheet
         visible={adding}

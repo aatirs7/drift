@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { proposalBlockSchema } from '../src/lib/planBlocks';
-import { createPlanSession, reviewProposal, runPlaceTool } from '../src/lib/planGate';
+import { suggestionCardBlockSchema } from '../src/lib/planBlocks';
+import { admitPlace, createPlaceLedger, runPlaceTool, verifyPlace } from '../src/lib/planGate';
 import { stubPlacesProvider } from '../src/lib/places';
 
 /**
@@ -20,178 +20,133 @@ const KYOTO = 'Kyoto, Japan';
 const WEDNESDAY = '2026-09-16';
 const THURSDAY = '2026-09-17';
 
-function session() {
-  return createPlanSession(stubPlacesProvider, KYOTO);
-}
-
-function proposal(fields: {
-  date: string;
-  itemType: 'flight' | 'train' | 'hotel' | 'food' | 'activity' | 'other';
-  placeId: string | null;
-  title?: string;
-  alternatives?: Array<{ title: string; placeId: string }>;
-}) {
-  return proposalBlockSchema.parse({
-    t: 'proposal',
-    id: `p_${fields.placeId ?? 'none'}_${fields.date}`,
-    date: fields.date,
-    itemType: fields.itemType,
-    meta: null,
-    title: fields.title ?? 'Somewhere',
-    subtitle: '',
-    time: '12:30',
-    placeId: fields.placeId,
-    ...(fields.alternatives ? { alternatives: fields.alternatives } : {}),
-  });
+function ledger() {
+  return createPlaceLedger(stubPlacesProvider, KYOTO);
 }
 
 test('a placeId that never appeared in a tool result is dropped', async () => {
-  const s = session();
+  const l = ledger();
 
   // The id is real, in the sense that the provider knows it. What it is not is
-  // something this session searched for, which is the only thing that counts.
-  const review = await reviewProposal(
-    s,
-    proposal({ date: THURSDAY, itemType: 'food', placeId: 'stub_kyoto_ippudo' })
-  );
+  // something this request looked up, which is the only thing that counts.
+  const verdict = await verifyPlace(l, 'stub_kyoto_ippudo', THURSDAY);
 
-  assert.equal(review.ok, false);
-  assert.match(review.ok === false ? review.reason : '', /did not come from a search_places result/);
+  assert.equal(verdict.ok, false);
+  assert.match(verdict.ok === false ? verdict.reason : '', /did not come from a search_places result/);
 });
 
-test('a placeId from a search in this session passes', async () => {
-  const s = session();
-  await runPlaceTool(s, 'search_places', { query: 'ramen', category: 'food' });
+test('a placeId from a search in this request passes', async () => {
+  const l = ledger();
+  await runPlaceTool(l, 'search_places', { query: 'ramen', category: 'food' });
 
-  const review = await reviewProposal(
-    s,
-    proposal({ date: THURSDAY, itemType: 'food', placeId: 'stub_kyoto_ippudo' })
-  );
+  const verdict = await verifyPlace(l, 'stub_kyoto_ippudo', THURSDAY);
 
-  assert.equal(review.ok, true);
+  assert.equal(verdict.ok, true);
 });
 
 test('a searched but closed venue is dropped', async () => {
-  const s = session();
-  await runPlaceTool(s, 'search_places', { query: 'market', category: 'food' });
-  assert.ok(s.verified.has('stub_kyoto_nishiki'));
+  const l = ledger();
+  await runPlaceTool(l, 'search_places', { query: 'market', category: 'food' });
+  assert.ok(l.verified.has('stub_kyoto_nishiki'));
 
   // Nishiki Market is shut on Wednesdays, and the model never checked.
-  const closed = await reviewProposal(
-    s,
-    proposal({ date: WEDNESDAY, itemType: 'food', placeId: 'stub_kyoto_nishiki' })
-  );
+  const closed = await verifyPlace(l, 'stub_kyoto_nishiki', WEDNESDAY);
   assert.equal(closed.ok, false);
   assert.match(closed.ok === false ? closed.reason : '', /is not open on 2026-09-16/);
 
   // The same place the next day is fine, so the drop was about the date.
-  const open = await reviewProposal(
-    s,
-    proposal({ date: THURSDAY, itemType: 'food', placeId: 'stub_kyoto_nishiki' })
-  );
+  const open = await verifyPlace(l, 'stub_kyoto_nishiki', THURSDAY);
   assert.equal(open.ok, true);
 });
 
 test('the gate checks opening hours even when the model never called check_open', async () => {
-  const s = session();
-  await runPlaceTool(s, 'search_places', { query: 'market', category: 'food' });
-  assert.equal(s.openChecks.size, 0);
+  const l = ledger();
+  await runPlaceTool(l, 'search_places', { query: 'market', category: 'food' });
+  assert.equal(l.openChecks.size, 0);
 
-  await reviewProposal(
-    s,
-    proposal({ date: WEDNESDAY, itemType: 'food', placeId: 'stub_kyoto_nishiki' })
-  );
+  await verifyPlace(l, 'stub_kyoto_nishiki', WEDNESDAY);
 
-  assert.equal(s.openChecks.size, 1);
+  assert.equal(l.openChecks.size, 1);
 });
 
-test('a null placeId is allowed once a day, and only on other', async () => {
-  const s = session();
+test('a verified place carries the provider address, so the Maps handoff has something to open', async () => {
+  const l = ledger();
+  await runPlaceTool(l, 'search_places', { query: 'ramen', category: 'food' });
 
-  const first = await reviewProposal(s, proposal({ date: THURSDAY, itemType: 'other', placeId: null }));
-  assert.equal(first.ok, true);
+  const verdict = await verifyPlace(l, 'stub_kyoto_ippudo', THURSDAY);
 
-  const second = await reviewProposal(s, proposal({ date: THURSDAY, itemType: 'other', placeId: null }));
-  assert.equal(second.ok, false);
-  assert.match(second.ok === false ? second.reason : '', /already has its one proposal/);
-
-  // The cap is per day, so the next day starts fresh.
-  const nextDay = await reviewProposal(s, proposal({ date: WEDNESDAY, itemType: 'other', placeId: null }));
-  assert.equal(nextDay.ok, true);
-
-  const wrongType = await reviewProposal(
-    s,
-    proposal({ date: '2026-09-18', itemType: 'food', placeId: null })
-  );
-  assert.equal(wrongType.ok, false);
-});
-
-test('a rejected proposal does not consume the daily allowance', async () => {
-  const s = session();
-
-  const wrongType = await reviewProposal(s, proposal({ date: THURSDAY, itemType: 'activity', placeId: null }));
-  assert.equal(wrongType.ok, false);
-
-  const allowed = await reviewProposal(s, proposal({ date: THURSDAY, itemType: 'other', placeId: null }));
-  assert.equal(allowed.ok, true);
-});
-
-test('unverifiable alternatives are stripped, not fatal', async () => {
-  const s = session();
-  await runPlaceTool(s, 'search_places', { query: 'ramen', category: 'food' });
-
-  const review = await reviewProposal(
-    s,
-    proposal({
-      date: THURSDAY,
-      itemType: 'food',
-      placeId: 'stub_kyoto_ippudo',
-      alternatives: [
-        { title: 'Made up place', placeId: 'not_a_real_id' },
-        { title: 'Kissa Master', placeId: 'stub_kyoto_kissa' },
-      ],
-    })
-  );
-
-  assert.equal(review.ok, true);
-  if (review.ok) {
-    assert.deepEqual(review.block.alternatives, [
-      { title: 'Kissa Master', placeId: 'stub_kyoto_kissa' },
-    ]);
-  }
-});
-
-test('the verified address is filled in, so the Maps handoff has something to open', async () => {
-  const s = session();
-  await runPlaceTool(s, 'search_places', { query: 'ramen', category: 'food' });
-
-  const review = await reviewProposal(
-    s,
-    proposal({ date: THURSDAY, itemType: 'food', placeId: 'stub_kyoto_ippudo' })
-  );
-
-  assert.equal(review.ok, true);
-  if (review.ok) {
-    assert.equal(review.block.meta?.address, '653-1 Bantoyacho, Nakagyo Ward, Kyoto');
+  assert.equal(verdict.ok, true);
+  if (verdict.ok) {
+    assert.equal(verdict.candidate.address, '653-1 Bantoyacho, Nakagyo Ward, Kyoto');
+    // The card's meta line reads "{Area} . Opens {time}", so an empty area is
+    // a visible gap rather than a missing nicety.
+    assert.equal(verdict.candidate.area, 'Nakagyo');
   }
 });
 
 test('a search in a city the provider does not know verifies nothing', async () => {
-  const s = createPlanSession(stubPlacesProvider, 'Ulaanbaatar, Mongolia');
-  const outcome = await runPlaceTool(s, 'search_places', { query: 'dinner', category: 'food' });
+  const l = createPlaceLedger(stubPlacesProvider, 'Ulaanbaatar, Mongolia');
+  const outcome = await runPlaceTool(l, 'search_places', { query: 'dinner', category: 'food' });
 
   assert.equal(outcome.isError, false);
-  assert.equal(s.verified.size, 0);
+  assert.equal(l.verified.size, 0);
 
-  const review = await reviewProposal(
-    s,
-    proposal({ date: THURSDAY, itemType: 'food', placeId: 'anything' })
-  );
-  assert.equal(review.ok, false);
+  const verdict = await verifyPlace(l, 'anything', THURSDAY);
+  assert.equal(verdict.ok, false);
 });
 
 test('a malformed tool argument comes back as a tool error, not a throw', async () => {
-  const s = session();
-  const outcome = await runPlaceTool(s, 'search_places', { query: '', category: 'spaceship' });
+  const l = ledger();
+  const outcome = await runPlaceTool(l, 'search_places', { query: '', category: 'spaceship' });
   assert.equal(outcome.isError, true);
+});
+
+test('a detail lookup admits a place, which is how arrange trusts a pick', async () => {
+  const l = ledger();
+
+  // The arrange phase does no searching. It looks each pick up through the
+  // provider and admits the answer, and that has to be enough provenance.
+  const detail = await stubPlacesProvider.placeDetail('stub_kyoto_nijo');
+  assert.ok(detail);
+  admitPlace(l, {
+    placeId: detail.placeId,
+    name: detail.name,
+    address: detail.address ?? '',
+    category: 'activity',
+    area: detail.area,
+    rating: detail.rating,
+    ratingCount: detail.ratingCount,
+    priceLevel: detail.priceLevel,
+    hours: detail.hours,
+    photoRef: detail.photoRef,
+  });
+
+  // Still gated on the date: Nijo Castle is shut on Tuesdays, and admitting it
+  // proves it is a place, not that it is open.
+  const tuesday = await verifyPlace(l, 'stub_kyoto_nijo', '2026-09-15');
+  assert.equal(tuesday.ok, false);
+
+  const wednesday = await verifyPlace(l, 'stub_kyoto_nijo', WEDNESDAY);
+  assert.equal(wednesday.ok, true);
+});
+
+test('the card schema refuses a card with no placeId, since v3 has no free text card', () => {
+  const card = {
+    t: 'suggestionCard',
+    id: 'c1',
+    placeId: 'stub_kyoto_kissa',
+    name: 'Kissa Master',
+    description: 'Six seat kissaten pouring siphon coffee since the seventies.',
+    area: 'Kawaramachi',
+    opensAt: '08:00',
+    photoRef: null,
+  };
+
+  assert.equal(suggestionCardBlockSchema.safeParse(card).success, true);
+  assert.equal(
+    suggestionCardBlockSchema.safeParse({ ...card, placeId: null }).success,
+    false
+  );
+  // A time is destination local and naive, and nothing else is a time.
+  assert.equal(suggestionCardBlockSchema.safeParse({ ...card, opensAt: '8am' }).success, false);
 });
