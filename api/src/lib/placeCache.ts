@@ -45,8 +45,15 @@ function toCandidate(row: CachedPlace): PlaceCandidate {
     name: row.name,
     address: row.address,
     category: row.category as PlaceCategory,
+    // The v3 fields are absent on a row written before they existed, so they
+    // fall back rather than arriving undefined. An older row gives a card with
+    // no area for a day, which is what a cache should do with its own history.
+    area: row.area ?? '',
     rating: row.rating,
+    ratingCount: row.ratingCount ?? null,
+    priceLevel: row.priceLevel ?? null,
     hours: row.hours,
+    photoRef: row.photoRef ?? null,
   };
 }
 
@@ -130,8 +137,12 @@ function toCached(candidate: PlaceCandidate): CachedPlace {
     name: candidate.name,
     address: candidate.address,
     category: candidate.category,
+    area: candidate.area,
     rating: candidate.rating,
+    ratingCount: candidate.ratingCount,
+    priceLevel: candidate.priceLevel,
     hours: candidate.hours,
+    photoRef: candidate.photoRef,
   };
 }
 
@@ -153,6 +164,10 @@ export function withCache(provider: PlacesProvider): PlacesProvider {
     // are the verification half of the gate, and a stale answer there is
     // exactly the failure the gate exists to prevent.
     checkOpen: (placeId, isoDate) => provider.checkOpen(placeId, isoDate),
+    // Not cached either, and this one is a licence question rather than a
+    // correctness one. Detail data is fetched live per open and never stored,
+    // so a cache of it would be the exact thing the terms forbid.
+    placeDetail: (placeId) => provider.placeDetail(placeId),
     travelTime: (from, to, mode) => provider.travelTime(from, to, mode),
   };
 }

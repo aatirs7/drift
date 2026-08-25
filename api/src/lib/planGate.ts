@@ -7,64 +7,66 @@ import {
   placeCategories,
   travelModes,
 } from './places';
-import type { ProposalBlock } from './planBlocks';
 
 /**
  * The verification gate.
  *
- * This is the point of the planner. A model that is merely asked to propose
- * real venues will still, eventually, propose a restaurant that closed in 2019
- * or a museum that shuts on the day it was booked for, and it will do so in
+ * This is the point of the planner. A model that is merely asked to suggest
+ * real venues will still, eventually, suggest a restaurant that closed in 2019
+ * or a museum that shuts on the day it was picked for, and it will do so in
  * the same confident voice as everything else. So the rule is not a sentence
  * in the prompt: it is code, here, and the prompt is only a courtesy that
  * helps the model avoid tripping it.
  *
- * A proposal reaches the client only when both of these hold:
+ * A card reaches the client only when both of these hold:
  *
- *   1. its placeId came back from a search in THIS session, and
- *   2. the provider says that place is open on that proposal's date.
+ *   1. its placeId came back from a provider call THIS SERVER made, and
+ *   2. the provider says that place is open on the day being planned.
  *
  * Nothing else counts. A placeId the model remembers from its training data,
- * from the conversation history the client replayed, or from a plausible
- * looking string it assembled itself, all fail the first test identically,
- * because the session's set of verified ids is built only from tool results
- * this server produced.
+ * from a hand it was shown earlier, or from a plausible looking string it
+ * assembled itself, all fail the first test identically, because the ledger's
+ * set of verified ids is built only from tool results this server produced.
  *
- * The single exception is a proposal with no placeId at all, for the things
- * that are genuinely not venues ("walk the Philosopher's Path"). Those are
- * capped at one per day and only on itemType 'other', so the exception cannot
- * become the route around the rule.
+ * v3 removed the one exception v2 carried, a proposal with no placeId at all
+ * for things that are not venues. The results feed has no free text card:
+ * something nobody can vouch for is a manual add, not a suggestion, and an
+ * exception that exists is an exception the model will find.
  *
  * A dropped block is not silence. The caller injects the reason back as a tool
  * error, so the model learns what happened and can search properly instead of
  * repeating itself.
  */
 
-/** Session state. Lives for one request and is never persisted. */
-export type PlanSession = {
+/**
+ * What this request has proved about places, and nothing else.
+ *
+ * It is called a ledger rather than a session because "session" already means
+ * a resumable plan_sessions row and a model conversation, and three meanings
+ * for one word in one feature is two too many. This one lives for a single
+ * request and is never persisted.
+ */
+export type PlaceLedger = {
   provider: PlacesProvider;
   /** "Kyoto, Japan", passed to the provider as the `near` argument. */
   destination: string;
-  /** Every place a search returned this session, by id. The trust set. */
+  /** Every place a provider call returned this request, by id. The trust set. */
   verified: Map<string, PlaceCandidate>;
   /** Opening checks already run, keyed `placeId|date`, so each runs once. */
   openChecks: Map<string, OpenCheck>;
-  /** Forwarded proposals with no placeId, per date. Capped at one. */
-  unverifiedPerDay: Map<string, number>;
-  /** How many place tool calls ran. A plan is roughly 15 to 30 of them. */
+  /** How many place tool calls ran. A hand is roughly 5 to 15 of them. */
   toolCalls: number;
 };
 
-export function createPlanSession(
+export function createPlaceLedger(
   provider: PlacesProvider,
   destination: string
-): PlanSession {
+): PlaceLedger {
   return {
     provider,
     destination,
     verified: new Map(),
     openChecks: new Map(),
-    unverifiedPerDay: new Map(),
     toolCalls: 0,
   };
 }
@@ -98,27 +100,27 @@ export type ToolOutcome = {
 /**
  * Runs one place tool and records what it proved.
  *
- * Every search result is added to the session's verified set here, which is
- * the only way an id ever gets in. That is the whole mechanism: the gate later
- * asks a question this function is the sole answer to.
+ * Every search result is added to the ledger's verified set here, which is one
+ * of only two ways an id ever gets in. That is the whole mechanism: the gate
+ * later asks a question this function is almost the sole answer to.
  */
 export async function runPlaceTool(
-  session: PlanSession,
+  ledger: PlaceLedger,
   name: string,
   rawInput: unknown
 ): Promise<ToolOutcome> {
-  session.toolCalls += 1;
+  ledger.toolCalls += 1;
 
   try {
     switch (name) {
       case 'search_places': {
         const input = searchPlacesInput.parse(rawInput);
-        const candidates = await session.provider.searchPlaces(
+        const candidates = await ledger.provider.searchPlaces(
           input.query,
           input.category,
-          input.near ?? session.destination
+          input.near ?? ledger.destination
         );
-        for (const candidate of candidates) session.verified.set(candidate.placeId, candidate);
+        for (const candidate of candidates) admitPlace(ledger, candidate);
         if (candidates.length === 0) {
           return {
             result: {
@@ -133,13 +135,13 @@ export async function runPlaceTool(
 
       case 'check_open': {
         const input = checkOpenInput.parse(rawInput);
-        const check = await ensureOpenCheck(session, input.placeId, input.date);
+        const check = await ensureOpenCheck(ledger, input.placeId, input.date);
         return { result: { placeId: input.placeId, date: input.date, ...check }, isError: false };
       }
 
       case 'travel_time': {
         const input = travelTimeInput.parse(rawInput);
-        const minutes = await session.provider.travelTime(
+        const minutes = await ledger.provider.travelTime(
           input.fromPlaceId,
           input.toPlaceId,
           input.mode
@@ -158,102 +160,81 @@ export async function runPlaceTool(
     }
   } catch (error) {
     // A bad argument is the model's mistake to fix, so it goes back as a tool
-    // error rather than ending the session.
+    // error rather than ending the run.
     const message = error instanceof z.ZodError ? z.prettifyError(error) : 'tool failed';
     return { result: { error: message }, isError: true };
   }
 }
 
-/** The opening check for a place on a date, run at most once per session. */
+/**
+ * Puts a candidate in the trust set. The other way in, besides a search.
+ *
+ * The arrange phase needs this. Its picks are ids the suggest phase verified
+ * and the server itself wrote to the session row, arriving hours later in a
+ * request with no searches in it. Looking each one up through the provider and
+ * admitting the answer is the same provenance a search gives (this server
+ * asked, the provider answered), and it is why the caller must only ever pass
+ * this a candidate a provider just returned, never one assembled from a
+ * request body.
+ */
+export function admitPlace(ledger: PlaceLedger, candidate: PlaceCandidate): void {
+  ledger.verified.set(candidate.placeId, candidate);
+}
+
+/** The opening check for a place on a date, run at most once per request. */
 async function ensureOpenCheck(
-  session: PlanSession,
+  ledger: PlaceLedger,
   placeId: string,
   date: string
 ): Promise<OpenCheck> {
   const key = `${placeId}|${date}`;
-  const cached = session.openChecks.get(key);
+  const cached = ledger.openChecks.get(key);
   if (cached) return cached;
 
-  const check = await session.provider.checkOpen(placeId, date);
-  session.openChecks.set(key, check);
+  const check = await ledger.provider.checkOpen(placeId, date);
+  ledger.openChecks.set(key, check);
   return check;
 }
 
-export type Review =
-  | { ok: true; block: ProposalBlock }
+export type Verdict =
+  | { ok: true; candidate: PlaceCandidate }
   | { ok: false; reason: string };
 
 /**
- * The gate itself.
+ * The gate itself: is this place real, and is it open that day.
  *
- * Returns the block to forward, possibly with unverifiable alternatives
- * stripped, or the reason it was dropped. The reason is written for the model
- * to read, because that is where it goes.
+ * Both phases need exactly this and nothing else, which is why it is a
+ * primitive rather than something buried inside whichever block review needed
+ * it first. A card and an arranged row are different shapes with the same
+ * question underneath.
  *
- * Note that this runs `check_open` itself when the model never did. The rule
- * is that a forwarded proposal has passed an opening check, not that the model
- * remembered to ask for one, and those are only the same thing if the gate
- * makes them the same thing.
+ * Note that it runs the opening check itself when the model never did. The
+ * rule is that a forwarded place has passed an opening check, not that the
+ * model remembered to ask for one, and those are only the same thing if the
+ * gate makes them the same thing.
+ *
+ * The reason is written for the model to read, because that is where it goes.
  */
-export async function reviewProposal(
-  session: PlanSession,
-  block: ProposalBlock
-): Promise<Review> {
-  if (block.placeId === null) {
-    if (block.itemType !== 'other') {
-      return {
-        ok: false,
-        reason: `A ${block.itemType} proposal needs a placeId from search_places. Only 'other' may have none.`,
-      };
-    }
-    const used = session.unverifiedPerDay.get(block.date) ?? 0;
-    if (used >= 1) {
-      return {
-        ok: false,
-        reason: `${block.date} already has its one proposal without a placeId. Search for a real place instead.`,
-      };
-    }
-    session.unverifiedPerDay.set(block.date, used + 1);
-    return { ok: true, block };
-  }
-
-  const candidate = session.verified.get(block.placeId);
+export async function verifyPlace(
+  ledger: PlaceLedger,
+  placeId: string,
+  isoDate: string
+): Promise<Verdict> {
+  const candidate = ledger.verified.get(placeId);
   if (!candidate) {
     return {
       ok: false,
-      reason: `placeId "${block.placeId}" did not come from a search_places result in this session, so it cannot be proposed. Search first and use an id from the results.`,
+      reason: `placeId "${placeId}" did not come from a search_places result in this session, so it cannot be used. Search first and use an id from the results.`,
     };
   }
 
-  const check = await ensureOpenCheck(session, block.placeId, block.date);
+  const check = await ensureOpenCheck(ledger, placeId, isoDate);
   if (!check.open) {
     return {
       ok: false,
-      reason: `${candidate.name} is not open on ${block.date}. Propose somewhere else, or move it to a day it is open.`,
+      reason: `${candidate.name} is not open on ${isoDate}. Use somewhere else.`,
     };
   }
 
-  // Alternatives go through the same test. An unverifiable one is dropped
-  // rather than failing the block, because the swap affordance is a nicety and
-  // the main proposal has already earned its place.
-  let alternatives = block.alternatives;
-  if (alternatives && alternatives.length > 0) {
-    const kept: NonNullable<ProposalBlock['alternatives']> = [];
-    for (const alternative of alternatives) {
-      if (!session.verified.has(alternative.placeId)) continue;
-      const altCheck = await ensureOpenCheck(session, alternative.placeId, block.date);
-      if (altCheck.open) kept.push(alternative);
-    }
-    alternatives = kept.length > 0 ? kept : undefined;
-  }
-
-  // The provider's address is better than anything the model would write, and
-  // it is what the Maps handoff opens. Filled in only when the model left the
-  // field empty, so it never overwrites something deliberate.
-  const meta =
-    candidate.address && !block.meta?.address
-      ? { ...(block.meta ?? {}), address: candidate.address }
-      : block.meta;
-
-  return { ok: true, block: { ...block, meta: meta ?? null, alternatives } };
+  return { ok: true, candidate };
 }

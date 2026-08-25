@@ -1,4 +1,4 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   date,
   index,
@@ -119,6 +119,13 @@ export const trips = pgTable(
     // Set when the user picks their own photo, which stops the fetcher from
     // overwriting it.
     heroIsCustom: integer('hero_is_custom').notNull().default(0),
+
+    // The traveller's own words about this trip, written at creation ("first
+    // time in Japan, food obsessed, one slow day"). Trip level flavour that
+    // every planning call is given, on top of whichever ask that day carries.
+    // Nullable, and an empty string is a legitimate answer: skipping the
+    // question is not an error, it just means the day ask stands alone.
+    taste: text('taste'),
 
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -248,7 +255,13 @@ export const placeSearchCache = pgTable(
   ]
 );
 
-/** One cached candidate. Mirrors PlaceCandidate in src/lib/places.ts. */
+/**
+ * One cached candidate. Mirrors PlaceCandidate in src/lib/places.ts.
+ *
+ * The fields v3 added are optional here and nowhere else. A row written before
+ * this change has none of them, and a cache that threw on its own older rows
+ * would be worse than one that serves a card with an empty area for a day.
+ */
 export type CachedPlace = {
   placeId: string;
   name: string;
@@ -256,6 +269,10 @@ export type CachedPlace = {
   category: string;
   rating: number | null;
   hours: string | null;
+  area?: string;
+  ratingCount?: number | null;
+  priceLevel?: number | null;
+  photoRef?: string | null;
 };
 
 /**
@@ -286,21 +303,32 @@ export const planQuota = pgTable(
 );
 
 /**
- * What one planning session cost.
+ * What one call to the model cost.
  *
- * Written once per session, after the run, whether it succeeded or not. It
- * exists because a model choice made without measurement is a guess, and this
+ * Written once per call, after the run, whether it succeeded or not. It exists
+ * because a model choice made without measurement is a guess, and this
  * workload's cost is dominated by tool call round trips rather than by the
  * plan itself, which is not obvious from the outside.
  *
  * No prompt text and no plan content: this is a meter, not a log.
+ *
+ * It was called `plan_sessions` in v2, when one tap was one call and the two
+ * words meant the same thing. In v3 a session is a resumable piece of state
+ * that outlives the app being closed and can cost several calls (a hand, a
+ * re-ask, an arrange), so the meter is `plan_calls` and `plan_sessions` below
+ * is the session itself. The rename preserves every existing row: an old row
+ * is one suggest-shaped call with no session, which is exactly what it was.
  */
-export const planSessions = pgTable(
-  'plan_sessions',
+export const planCalls = pgTable(
+  'plan_calls',
   {
     id: text('id').primaryKey(),
     userId: text('user_id').notNull(),
     tripId: text('trip_id').notNull(),
+    /** The session this call belonged to. Null on rows written before v3. */
+    sessionId: text('session_id'),
+    /** 'suggest' or 'arrange'. See planPhases in src/lib/planBlocks.ts. */
+    phase: text('phase'),
     model: text('model').notNull(),
     inputTokens: integer('input_tokens').notNull().default(0),
     outputTokens: integer('output_tokens').notNull().default(0),
@@ -308,14 +336,85 @@ export const planSessions = pgTable(
     cacheReadTokens: integer('cache_read_tokens').notNull().default(0),
     toolCalls: integer('tool_calls').notNull().default(0),
     turns: integer('turns').notNull().default(0),
-    proposalsForwarded: integer('proposals_forwarded').notNull().default(0),
-    proposalsDropped: integer('proposals_dropped').notNull().default(0),
+    /** Blocks that passed the gate, and blocks it dropped. The gate's yield. */
+    cardsForwarded: integer('cards_forwarded').notNull().default(0),
+    cardsDropped: integer('cards_dropped').notNull().default(0),
     durationMs: integer('duration_ms').notNull().default(0),
     outcome: text('outcome').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('plan_sessions_user_created_idx').on(table.userId, table.createdAt)]
+  (table) => [index('plan_calls_user_created_idx').on(table.userId, table.createdAt)]
 );
+
+/**
+ * One pick, as the session remembers it. Mirrors PlanPick in the app's copy.
+ *
+ * The name and the photo reference are carried rather than refetched because
+ * the resume card has to draw at first paint, and a resume that had to call a
+ * metered provider to render a thumbnail would not be the free operation the
+ * spec promises.
+ */
+export type PlanPick = {
+  placeId: string;
+  name: string;
+  photoRef: string | null;
+};
+
+/**
+ * An in-progress plan for one day.
+ *
+ * The session is what makes closing the planner safe. Picks and the ask live
+ * here, so leaving at any stage loses nothing and resuming costs no model
+ * call. Nothing here is itinerary: abandoning a session writes nothing to
+ * trip_items, ever, and confirming is what turns picks into rows.
+ *
+ * `cards` is the last hand dealt, stored whole so a resume re-renders the feed
+ * from Postgres instead of paying for it again. It holds what the suggestion
+ * card block holds and nothing more, which is placeId plus the text the model
+ * wrote. There is no provider payload in it beyond the id and a photo
+ * reference, per the caching terms note on place_search_cache.
+ *
+ * One active session per (trip, date), enforced by a partial unique index so
+ * the constraint applies to active rows only. A completed or abandoned session
+ * stays as history and must not stop the day being planned again.
+ */
+export const planSessions = pgTable(
+  'plan_sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    tripId: text('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    /** The day being planned. Destination-local and naive, like every date. */
+    date: date('date', { mode: 'string' }).notNull(),
+    status: text('status').notNull().default('active'),
+    /** The effective ask: the trip's taste, or this day's override of it. */
+    ask: text('ask').notNull().default(''),
+    picks: jsonb('picks').$type<PlanPick[]>().notNull().default([]),
+    cards: jsonb('cards').$type<PlanSessionCard[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('plan_sessions_trip_date_idx').on(table.tripId, table.date),
+    // Partial, and that is the whole point. See the table comment.
+    uniqueIndex('plan_sessions_active_trip_date_idx')
+      .on(table.tripId, table.date)
+      .where(sql`${table.status} = 'active'`),
+  ]
+);
+
+/** One dealt card, exactly as it was streamed. See SuggestionCardBlock. */
+export type PlanSessionCard = {
+  id: string;
+  placeId: string;
+  name: string;
+  description: string;
+  area: string;
+  opensAt: string | null;
+  photoRef: string | null;
+};
 
 export const usersRelations = relations(users, ({ many }) => ({
   trips: many(trips),
@@ -352,3 +451,7 @@ export type PlaceSearchCache = typeof placeSearchCache.$inferSelect;
 export type NewPlaceSearchCache = typeof placeSearchCache.$inferInsert;
 export type PlanQuota = typeof planQuota.$inferSelect;
 export type NewPlanQuota = typeof planQuota.$inferInsert;
+export type PlanCall = typeof planCalls.$inferSelect;
+export type NewPlanCall = typeof planCalls.$inferInsert;
+export type PlanSession = typeof planSessions.$inferSelect;
+export type NewPlanSession = typeof planSessions.$inferInsert;
