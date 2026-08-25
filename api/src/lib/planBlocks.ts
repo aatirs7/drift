@@ -84,7 +84,20 @@ export const suggestionCardBlockSchema = z.object({
   description: z.string().min(1).max(200),
   area: z.string().max(120),
   opensAt: TIME.nullable(),
-  photoRef: z.string().max(400).nullable(),
+  /**
+   * Optional because the model is not allowed to supply it.
+   *
+   * A photo reference is a fact about a provider's catalogue, not something a
+   * model can know, so the tool schema does not offer the field and the gate
+   * fills it in from the verified candidate. Requiring it here meant every
+   * card the model emitted failed to parse and was dropped as malformed, and
+   * a hand of eight verified places arrived as an empty feed. Nothing in the
+   * pipeline said so, because the drop is silent by design and the meter row
+   * that would have shown it was being lost separately.
+   *
+   * Anything the model cannot see must not be required of it.
+   */
+  photoRef: z.string().max(400).nullable().optional(),
 });
 
 /**

@@ -182,7 +182,11 @@ export async function POST(request: Request) {
           description: block.description,
           area: block.area,
           opensAt: block.opensAt,
-          photoRef: block.photoRef,
+          // Absent and null mean the same thing to everything downstream, so
+          // the stored hand keeps one of them. The model never sends this
+          // field at all; the gate fills it from the verified candidate, and
+          // the stub has no photos to give.
+          photoRef: block.photoRef ?? null,
         }));
 
       // Stored before the summary is written, so a client that reconnects the

@@ -146,11 +146,22 @@ export function planStream(input: PlanRunInput): ReadableStream<Uint8Array> {
         meter.outcome = 'error';
         write({ t: 'note', id: newId('nb'), text: 'Could not finish. Try again in a moment.' });
       } finally {
+        // Before the close, not after it.
+        //
+        // Writing the meter after `controller.close()` reads better and loses
+        // the row: this runs on a serverless platform, and the response stream
+        // ending is what tells the platform the invocation is finished, so the
+        // insert races a process that is already being torn down. It lost
+        // every v3 row until this moved.
+        //
+        // The user is not kept waiting by this in any way that matters. Every
+        // block they will see has already been written; all that is deferred
+        // is the end of a stream they have finished reading, by one insert.
+        // writeMeter still never throws, because measurement must not be able
+        // to break the thing it measures.
+        await writeMeter(meter);
         closed = true;
         controller.close();
-        // After the stream closes: the user already has their cards, and the
-        // meter must never be able to break what it measures.
-        await writeMeter(meter);
       }
     },
   });
