@@ -304,8 +304,13 @@ export function buildSuggestUserMessage(input: {
   ask: string;
   items: PlanItem[];
   previousCardNames: string[];
+  /**
+   * Landmarks this city was seeded with: already verified, already written
+   * up, and free. The model may card them without searching for them.
+   */
+  seeded?: { placeId: string; name: string; description: string }[];
 }): string {
-  const { trip, date, taste, ask, items, previousCardNames } = input;
+  const { trip, date, taste, ask, items, previousCardNames, seeded = [] } = input;
 
   const lines: string[] = [
     `Destination: ${trip.city}, ${trip.country}`,
@@ -318,6 +323,24 @@ export function buildSuggestUserMessage(input: {
     '',
   ];
 
+  if (seeded.length > 0) {
+    lines.push(
+      'ALREADY VERIFIED, NO SEARCH NEEDED',
+      'These landmarks are held by the app itself. Their ids are valid and',
+      'their lines are already written, so you may card any of them straight',
+      'away using the description as given. Do not search for them, and do not',
+      'rewrite their lines.',
+      '',
+      'Use them where they answer the ask, and search for everything else as',
+      'usual. A day is not a list of monuments: somewhere to eat and something',
+      'nobody would have found still have to be looked for.',
+      ''
+    );
+    for (const landmark of seeded) {
+      lines.push(`  ${landmark.placeId} | ${landmark.name} | ${landmark.description}`);
+    }
+    lines.push('');
+  }
   lines.push(...bookedLines(items));
 
   if (previousCardNames.length > 0) {

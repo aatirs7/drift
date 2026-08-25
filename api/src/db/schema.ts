@@ -294,6 +294,71 @@ export type CachedPlace = {
 };
 
 /**
+ * Landmarks we own, rather than rent.
+ *
+ * Everything the planner shows for a place normally comes from Google and may
+ * not be stored: the terms permit keeping the place id and almost nothing
+ * else, so a name, a photograph and a set of hours are fetched for the moment
+ * they are on screen and then forgotten. That is the right trade for a
+ * restaurant, whose details change and whose photographs are the owner's.
+ *
+ * A landmark is different in two ways. It does not change, and Wikidata and
+ * Wikimedia Commons publish it under licences that explicitly allow storage
+ * and redistribution with attribution. So the famous half of a city can be
+ * held here permanently: no lookup, no per request cost, no caching question,
+ * and a photograph that is genuinely of the thing.
+ *
+ * The licence and attribution columns are not bookkeeping. They are the terms
+ * on which the row is allowed to exist, and whatever shows the photograph has
+ * to show them too.
+ */
+export const seededPlaces = pgTable(
+  'seeded_places',
+  {
+    id: text('id').primaryKey(),
+    /** Wikidata item, for example Q123. The natural key, and never reused. */
+    wikidataId: text('wikidata_id').notNull(),
+    /** Folded city and country, matching how a trip stores its destination. */
+    destination: text('destination').notNull(),
+    name: text('name').notNull(),
+    /** One of the app's place categories. See src/lib/places.ts. */
+    category: text('category').notNull(),
+    /** Neighbourhood or district, for the card's meta line. Often empty. */
+    area: text('area').notNull().default(''),
+    latitude: real('latitude'),
+    longitude: real('longitude'),
+    /** Written in the app's voice at seed time, from Wikidata facts. */
+    description: text('description').notNull().default(''),
+    photoUrl: text('photo_url'),
+    photoLicense: text('photo_license'),
+    photoAttribution: text('photo_attribution'),
+    /** The Commons file page, so a credit can link back to the source. */
+    photoSourceUrl: text('photo_source_url'),
+    /**
+     * How many Wikipedias have an article about it, which is the closest
+     * thing to an honest notability ranking that does not need a model.
+     */
+    sitelinks: integer('sitelinks').notNull().default(0),
+    /**
+     * The Google place id, once one has been matched to this landmark.
+     *
+     * Null until then. It is what lets a seeded card still have its opening
+     * hours checked at deal time, which is the one fact here that goes stale
+     * and the one the product promises.
+     */
+    placeId: text('place_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('seeded_places_wikidata_idx').on(table.wikidataId),
+    index('seeded_places_destination_idx').on(table.destination, table.sitelinks),
+  ]
+);
+
+export type SeededPlace = typeof seededPlaces.$inferSelect;
+export type NewSeededPlace = typeof seededPlaces.$inferInsert;
+
+/**
  * Planning sessions started, per owner per day.
  *
  * A planning session is one model conversation plus 15 to 30 tool calls, so it

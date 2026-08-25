@@ -8,10 +8,11 @@ import { newId } from '@/lib/ids';
 import { withCache } from '@/lib/placeCache';
 import { getPlacesProvider } from '@/lib/places';
 import { type ModelBlock, suggestRequestSchema } from '@/lib/planBlocks';
-import { createPlaceLedger, verifyPlace } from '@/lib/planGate';
+import { admitPlace, createPlaceLedger, verifyPlace } from '@/lib/planGate';
 import { CARDS_PER_HAND, SUGGEST_TOOLS, buildSuggestSystemPrompt, buildSuggestUserMessage } from '@/lib/planPrompt';
 import { checkAllowance, isUnmetered } from '@/lib/planEntitlement';
 import { claimPlanSession } from '@/lib/planQuota';
+import { seededFor, wantsSights } from '@/lib/seeded';
 import { ndjson, noteStream, replayStream } from '@/lib/planResponse';
 import { type Review, type Write, planStream } from '@/lib/planRun';
 import { activeSessionById, activeSessionForDay, saveDealtHand, startSession } from '@/lib/planSession';
@@ -147,6 +148,22 @@ export async function POST(request: Request) {
 
     const destination = `${trip.city}, ${trip.country}`;
     const ledger = createPlaceLedger(withCache(getPlacesProvider()), destination);
+
+    /*
+      The landmarks this city was seeded with, admitted before the model runs.
+
+      They are ours rather than the provider's: Wikidata facts and Commons
+      photographs, stored under licences that allow it. Admitting them up front
+      means a sight is already vouched for, so an ask about the famous half of
+      a city can be answered without a single search, instantly and at no cost
+      per request.
+
+      Only for asks that a landmark table can actually answer. Someone looking
+      for dinner is not helped by a cathedral, and putting thirty monuments in
+      front of the model would only crowd out the searches it should be making.
+    */
+    const seeded = wantsSights(ask) ? await seededFor(destination) : [];
+    for (const landmark of seeded) admitPlace(ledger, landmark);
     const sessionId = session.id;
 
     // One card per place, capped, and only places the gate vouches for. The
@@ -251,6 +268,11 @@ export async function POST(request: Request) {
             // A re-ask deals a new hand, so the last one is named to be
             // avoided rather than resent.
             previousCardNames: session.cards.map((card) => card.name),
+            seeded: seeded.map((landmark) => ({
+              placeId: landmark.placeId,
+              name: landmark.name,
+              description: landmark.seededDescription,
+            })),
           }),
           tools: SUGGEST_TOOLS,
           review,
