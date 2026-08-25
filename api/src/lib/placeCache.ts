@@ -25,6 +25,11 @@ import type { PlaceCandidate, PlaceCategory, PlacesProvider } from './places';
  */
 
 /** How long a cached search is good for. Venues and hours move slowly. */
+/** Whichever provider is selected, as it appears in the cache key. */
+function providerName(): string {
+  return process.env.PLACES_PROVIDER?.trim().toLowerCase() || 'stub';
+}
+
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /** Ceiling on a pool, so a busy destination cannot grow an unbounded row. */
@@ -76,7 +81,15 @@ export async function cachedSearchPlaces(
   category: PlaceCategory,
   query: string
 ): Promise<PlaceCandidate[]> {
-  const key = fold(destination);
+  // The provider is part of the key, not just the destination.
+  //
+  // Ids are only meaningful to the provider that issued them, so a pool cached
+  // while the stub was selected is a pool of ids the real provider has never
+  // heard of. Serving those after a switch does not fail loudly: the search
+  // looks like it worked, and then every single candidate is dropped by the
+  // opening hours check, which reads as the planner being unable to verify
+  // anything. Keying on the provider makes a switch a cache miss instead.
+  const key = `${providerName()}:${fold(destination)}`;
 
   let pool: CachedPlace[] = [];
   try {
