@@ -30,10 +30,24 @@ type Props = {
    * circle crops a photograph badly and a glyph is not a photograph.
    */
   thumbnail?: string | null;
+  /**
+   * What fills the photo slot until there is a photo.
+   *
+   * An empty square is a hole in the row. The place's own type says something
+   * true about it in the meantime, and it keeps the row's left edge aligned
+   * whether a photograph has arrived or not.
+   */
+  thumbnailIcon?: LucideIcon;
   title: string;
   subtitle?: string;
   /** Right aligned time or date. */
   meta?: string;
+  /**
+   * How many lines the subtitle may take. One everywhere except the planner's
+   * arranged day, where the subtitle is a written note and losing half of it
+   * loses the point of having written it.
+   */
+  subtitleLines?: number;
   onPress?: () => void;
   /** Opens the destructive action sheet. Tap still runs onPress. */
   onLongPress?: () => void;
@@ -88,9 +102,11 @@ type Props = {
 export function ListRow({
   icon: Icon,
   thumbnail,
+  thumbnailIcon: ThumbIcon,
   title,
   subtitle,
   meta,
+  subtitleLines = 1,
   onPress,
   onLongPress,
   action,
@@ -113,6 +129,10 @@ export function ListRow({
               transition={160}
               cachePolicy="memory-disk"
             />
+          ) : ThumbIcon ? (
+            <View style={styles.thumbFallback}>
+              <ThumbIcon size={ICON_SIZE} strokeWidth={ICON_STROKE} color={colors.textTertiary} />
+            </View>
           ) : null}
         </View>
       ) : Icon ? (
@@ -131,7 +151,7 @@ export function ListRow({
           {title}
         </Text>
         {subtitle ? (
-          <Text style={[t('rowSubtitle'), styles.subtitle]} numberOfLines={1}>
+          <Text style={[t('rowSubtitle'), styles.subtitle]} numberOfLines={subtitleLines}>
             {subtitle}
           </Text>
         ) : null}
@@ -250,6 +270,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.iconCircle,
     overflow: 'hidden',
     marginRight: 12,
+  },
+  thumbFallback: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   text: {
     flex: 1,

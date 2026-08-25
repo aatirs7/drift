@@ -1,7 +1,7 @@
-import { Image } from 'expo-image';
-import { ChevronLeft, Mic, Search } from 'lucide-react-native';
-import { memo, useEffect, useRef, useState } from 'react';
-import type { ImageSourcePropType } from 'react-native';
+import { Image } from "expo-image";
+import { ChevronLeft, Mic, Search } from "lucide-react-native";
+import { memo, useEffect, useRef, useState } from "react";
+import type { ImageSourcePropType } from "react-native";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -12,28 +12,33 @@ import {
   type TextInput,
   View,
   useWindowDimensions,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { type Destination, searchLocalDestinations } from '@/data/destinations';
-import { ONBOARDING_HEROES } from '@/data/seed';
-import { isApiConfigured, searchDestinations } from '@/lib/api';
-import type { DateString } from '@/data/types';
-import { colors } from '@/theme/colors';
+import { type Destination, searchLocalDestinations } from "@/data/destinations";
+import { ONBOARDING_HEROES } from "@/data/seed";
+import { isApiConfigured, searchDestinations } from "@/lib/api";
+import type { DateString } from "@/data/types";
+import { colors } from "@/theme/colors";
 import {
   PHOTO_SCRIM,
   TOP_SCRIM_ALPHA,
   easedGradientColors,
   easedGradientLocations,
   easedScrim,
-} from '@/theme/gradient';
-import { HEADER_HEIGHT, ICON_SIZE, ICON_STROKE, SCREEN_PAD } from '@/theme/layout';
-import { t } from '@/theme/type';
-import { LinearGradient } from 'expo-linear-gradient';
-import { type CalendarRange, InlineCalendar } from './InlineCalendar';
-import { HeroPhoto } from './HeroPhoto';
-import { PillButton } from './PillButton';
-import { FieldInput } from './SheetField';
+} from "@/theme/gradient";
+import {
+  HEADER_HEIGHT,
+  ICON_SIZE,
+  ICON_STROKE,
+  SCREEN_PAD,
+} from "@/theme/layout";
+import { t } from "@/theme/type";
+import { LinearGradient } from "expo-linear-gradient";
+import { type CalendarRange, InlineCalendar } from "./InlineCalendar";
+import { HeroPhoto } from "./HeroPhoto";
+import { PillButton } from "./PillButton";
+import { FieldInput } from "./SheetField";
 
 type Props = {
   visible: boolean;
@@ -56,7 +61,7 @@ type Props = {
 
 const EMPTY_RANGE: CalendarRange = { start: null, end: null };
 
-type Stage = 'where' | 'when' | 'taste';
+type Stage = "where" | "when" | "taste";
 
 /**
  * Three ways to start the sentence, for anyone who would rather not.
@@ -67,9 +72,18 @@ type Stage = 'where' | 'when' | 'taste';
  * traveller's own.
  */
 const TASTE_CHIPS = [
-  { label: 'Food first', text: 'Food first. Markets, small places, one proper dinner.' },
-  { label: 'Big sights', text: 'The big sights, and time to actually look at them.' },
-  { label: 'Slow and local', text: 'Slow and local. Neighbourhoods, coffee, no rushing.' },
+  {
+    label: "Food first",
+    text: "Food first. Markets, small places, one proper dinner.",
+  },
+  {
+    label: "Big sights",
+    text: "The big sights, and time to actually look at them.",
+  },
+  {
+    label: "Slow and local",
+    text: "Slow and local. Neighbourhoods, coffee, no rushing.",
+  },
 ];
 
 /**
@@ -105,12 +119,12 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
-  const [stage, setStage] = useState<Stage>('where');
-  const [query, setQuery] = useState('');
+  const [stage, setStage] = useState<Stage>("where");
+  const [query, setQuery] = useState("");
   const [destination, setDestination] = useState<Destination | null>(null);
   const [range, setRange] = useState<CalendarRange>(EMPTY_RANGE);
   const [results, setResults] = useState<Destination[]>([]);
-  const [taste, setTaste] = useState('');
+  const [taste, setTaste] = useState("");
   const [saving, setSaving] = useState(false);
   const search = useRef(0);
   // The dictation glyph focuses the field rather than listening itself. The
@@ -121,12 +135,12 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
   // Reset on open, so the closing animation plays over what the user had.
   useEffect(() => {
     if (!visible) return;
-    setStage('where');
-    setQuery('');
+    setStage("where");
+    setQuery("");
     setDestination(null);
     setRange(EMPTY_RANGE);
     setResults([]);
-    setTaste('');
+    setTaste("");
     setSaving(false);
   }, [visible]);
 
@@ -172,7 +186,7 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
   function choose(picked: Destination) {
     setDestination(picked);
     setQuery(`${picked.city}, ${picked.country}`);
-    setStage('when');
+    setStage("when");
   }
 
   /**
@@ -205,12 +219,12 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
   function back() {
     // Back is a correction, not a restart, so every stage keeps what the ones
     // before it collected.
-    if (stage === 'taste') {
-      setStage('when');
+    if (stage === "taste") {
+      setStage("when");
       return;
     }
-    if (stage === 'when') {
-      setStage('where');
+    if (stage === "when") {
+      setStage("where");
       return;
     }
     onClose();
@@ -229,7 +243,7 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
         <Backdrop stage={stage} height={height} />
 
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={styles.fill}
         >
           <View style={[styles.header, { paddingTop: insets.top }]}>
@@ -237,17 +251,21 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
               onPress={back}
               hitSlop={12}
               accessibilityRole="button"
-              accessibilityLabel={stage === 'when' ? 'Back' : 'Close'}
+              accessibilityLabel={stage === "when" ? "Back" : "Close"}
               style={({ pressed }) => [styles.back, pressed && styles.pressed]}
             >
-              <ChevronLeft size={22} strokeWidth={ICON_STROKE} color={colors.textPrimary} />
+              <ChevronLeft
+                size={22}
+                strokeWidth={ICON_STROKE}
+                color={colors.textPrimary}
+              />
             </Pressable>
           </View>
 
-          {stage === 'where' ? (
+          {stage === "where" ? (
             <View style={styles.body}>
-              <Text style={[t('microLabel'), styles.label]}>New trip</Text>
-              <Text style={[t('onboardTitle'), styles.prompt]}>Where to?</Text>
+              <Text style={[t("microLabel"), styles.label]}>New trip</Text>
+              <Text style={[t("onboardTitle"), styles.prompt]}>Where to?</Text>
 
               <View style={styles.searchRow}>
                 <Search
@@ -280,30 +298,41 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
                   onPress={() => choose(result)}
                   accessibilityRole="button"
                   accessibilityLabel={`${result.city}, ${result.country}`}
-                  style={({ pressed }) => [styles.result, pressed && styles.pressed]}
+                  style={({ pressed }) => [
+                    styles.result,
+                    pressed && styles.pressed,
+                  ]}
                 >
-                  <Text style={t('sheetValue')} numberOfLines={1}>
+                  <Text style={t("sheetValue")} numberOfLines={1}>
                     {result.city}
                     <Text style={styles.country}>{`, ${result.country}`}</Text>
                   </Text>
                 </Pressable>
               ))}
             </View>
-          ) : stage === 'when' ? (
+          ) : stage === "when" ? (
             <View style={styles.body}>
-              <Text style={[t('microLabel'), styles.label]} numberOfLines={1}>
-                {destination ? `${destination.city}, ${destination.country}` : 'New trip'}
+              <Text style={[t("microLabel"), styles.label]} numberOfLines={1}>
+                {destination
+                  ? `${destination.city}, ${destination.country}`
+                  : "New trip"}
               </Text>
-              <Text style={[t('onboardTitle'), styles.prompt]}>When?</Text>
+              <Text style={[t("onboardTitle"), styles.prompt]}>When?</Text>
 
               <View style={styles.calendar}>
-                <InlineCalendar mode="range" value={range} onChange={setRange} />
+                <InlineCalendar
+                  mode="range"
+                  value={range}
+                  onChange={setRange}
+                />
               </View>
 
-              <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+              <View
+                style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}
+              >
                 <PillButton
                   label="Create trip"
-                  onPress={() => setStage('taste')}
+                  onPress={() => setStage("taste")}
                   disabled={!range.start || !range.end}
                 />
               </View>
@@ -318,27 +347,48 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
               stages it follows matters more than matching the render.
             */
             <View style={styles.body}>
-              <Text style={[t('microLabel'), styles.label]} numberOfLines={1}>
-                {destination ? `${destination.city}, ${destination.country}` : 'New trip'}
+              <Text style={[t("microLabel"), styles.label]} numberOfLines={1}>
+                {destination
+                  ? `${destination.city}, ${destination.country}`
+                  : "New trip"}
               </Text>
-              <Text style={[t('onboardTitle'), styles.prompt]}>What kind of trip?</Text>
+              <Text style={[t("onboardTitle"), styles.prompt]}>
+                What kind of trip?
+              </Text>
 
               <View style={styles.tasteField}>
-                <FieldInput
-                  inputRef={tasteInput}
-                  value={taste}
-                  onChangeText={setTaste}
-                  placeholder="First time in Japan, food obsessed, one slow day"
-                  multiline
-                />
+                {/*
+                  The input carries the flex, not the row.
+
+                  A TextInput sizes to its content, so without this it grew
+                  past the row and pushed the microphone off the right edge of
+                  the screen. The glyph is not decoration: it is the only thing
+                  on the screen that says dictation is available.
+                */}
+                <View style={styles.tasteInput}>
+                  <FieldInput
+                    inputRef={tasteInput}
+                    value={taste}
+                    onChangeText={setTaste}
+                    placeholder="First time in Japan, food obsessed, one slow day"
+                    multiline
+                  />
+                </View>
                 <Pressable
                   onPress={() => tasteInput.current?.focus()}
                   hitSlop={12}
                   accessibilityRole="button"
                   accessibilityLabel="Dictate"
-                  style={({ pressed }) => [styles.mic, pressed && styles.pressed]}
+                  style={({ pressed }) => [
+                    styles.mic,
+                    pressed && styles.pressed,
+                  ]}
                 >
-                  <Mic size={ICON_SIZE} strokeWidth={ICON_STROKE} color={colors.textTertiary} />
+                  <Mic
+                    size={ICON_SIZE}
+                    strokeWidth={ICON_STROKE}
+                    color={colors.textTertiary}
+                  />
                 </Pressable>
               </View>
 
@@ -358,15 +408,24 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
                 ))}
               </View>
 
-              <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
-                <PillButton label="Start planning" onPress={() => void create(true)} busy={saving} />
+              <View
+                style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}
+              >
+                <PillButton
+                  label="Start planning"
+                  onPress={() => void create(true)}
+                  busy={saving}
+                />
                 <Pressable
                   onPress={() => void create(false)}
                   disabled={saving}
                   accessibilityRole="button"
-                  style={({ pressed }) => [styles.later, pressed && styles.pressed]}
+                  style={({ pressed }) => [
+                    styles.later,
+                    pressed && styles.pressed,
+                  ]}
                 >
-                  <Text style={t('rowMeta')}>I'll plan later</Text>
+                  <Text style={t("rowMeta")}>I'll plan later</Text>
                 </Pressable>
               </View>
             </View>
@@ -393,7 +452,7 @@ const Backdrop = memo(function Backdrop({
   stage: Stage;
   height: number;
 }) {
-  if (stage === 'when') {
+  if (stage === "when") {
     // The calendar needs a plain field behind it. HeroPhoto ends on exactly
     // `bg`, so below the band there is nothing to compete with the day
     // numbers, which a full bleed photo always does.
@@ -448,8 +507,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   photoScrim: {
-    pointerEvents: 'none',
-    position: 'absolute',
+    pointerEvents: "none",
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
@@ -457,15 +516,15 @@ const styles = StyleSheet.create({
     backgroundColor: PHOTO_SCRIM,
   },
   band: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   bandScrim: {
-    pointerEvents: 'none',
-    position: 'absolute',
+    pointerEvents: "none",
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
@@ -473,24 +532,24 @@ const styles = StyleSheet.create({
     backgroundColor: colors.scrim,
   },
   topScrim: {
-    pointerEvents: 'none',
-    position: 'absolute',
+    pointerEvents: "none",
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    height: '52%',
+    height: "52%",
   },
   header: {
     height: HEADER_HEIGHT + 44,
-    justifyContent: 'flex-end',
+    justifyContent: "flex-end",
     paddingHorizontal: SCREEN_PAD,
   },
   back: {
     width: 32,
     height: 32,
     marginLeft: -8,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   body: {
     flex: 1,
@@ -505,8 +564,8 @@ const styles = StyleSheet.create({
     marginBottom: 26,
   },
   searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: SCREEN_PAD,
     paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -528,9 +587,12 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 260,
   },
+  tasteInput: {
+    flex: 1,
+  },
   tasteField: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    alignItems: "flex-start",
     paddingHorizontal: SCREEN_PAD,
     paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -541,8 +603,8 @@ const styles = StyleSheet.create({
     paddingTop: 2,
   },
   chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    flexWrap: "wrap",
     paddingHorizontal: SCREEN_PAD,
     paddingTop: 16,
   },
@@ -551,7 +613,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   later: {
-    alignItems: 'center',
+    alignItems: "center",
     paddingTop: 16,
   },
   footer: {

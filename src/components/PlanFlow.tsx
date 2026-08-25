@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TextInput } from 'react-native';
 import {
   Animated,
+  Easing,
   KeyboardAvoidingView,
   Modal,
   PanResponder,
@@ -53,6 +54,7 @@ import { colors } from '@/theme/colors';
 import { easedGradientColors, easedGradientLocations } from '@/theme/gradient';
 import {
   CHECK_CIRCLE,
+  CHIP_HEIGHT,
   DASHED_RADIUS,
   HEADER_HEIGHT,
   ICON_SIZE,
@@ -64,6 +66,7 @@ import { t } from '@/theme/type';
 import { ListRow } from './ListRow';
 import { PillButton } from './PillButton';
 import { PlacePhoto } from './PlacePhoto';
+import { ThinkingLine } from './ThinkingOrb';
 import { SectionLabel } from './SectionLabel';
 import { FieldInput } from './SheetField';
 
@@ -699,6 +702,7 @@ function Results({
   // reference render of this screen has a card sliding under the pill, and it
   // is the one thing the spec calls out about this feed.
   const clearance = bottom + 16 + PILL_HEIGHT + 20;
+  const phase = useThinkingPhase(busy && cards.length === 0);
 
   return (
     <View style={styles.fill}>
@@ -729,16 +733,27 @@ function Results({
           </View>
         </View>
       ) : (
-        <Pressable
-          onPress={onEdit}
-          accessibilityRole="button"
-          accessibilityLabel="Edit what you asked for"
-          style={({ pressed }) => [styles.pinned, pressed && styles.pressed]}
-        >
-          <Text style={[t('rowSubtitle'), styles.pinnedText]} numberOfLines={1}>
-            {ask || 'Anything at all'}
-          </Text>
-        </Pressable>
+        /*
+          The ask is a control, so it is shaped like one.
+
+          As bare text on the background it read as a heading, and nothing
+          suggested that tapping it would do anything. A hairline field with a
+          microphone in it says "this is what you said, and you can say
+          something else" without a word of instruction.
+        */
+        <View style={styles.pinnedRow}>
+          <Pressable
+            onPress={onEdit}
+            accessibilityRole="button"
+            accessibilityLabel="Edit what you asked for"
+            style={({ pressed }) => [styles.pinned, pressed && styles.pressed]}
+          >
+            <Text style={[t('rowSubtitle'), styles.pinnedText]} numberOfLines={1}>
+              {ask || 'Anything at all'}
+            </Text>
+            <Mic size={15} strokeWidth={ICON_STROKE} color={colors.textTertiary} />
+          </Pressable>
+        </View>
       )}
 
       <ScrollView
@@ -747,21 +762,47 @@ function Results({
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        {/*
+          No count until there is something to count. "0 places" while the
+          search is still running states a result that has not happened yet,
+          and it is the first thing the eye lands on.
+        */}
         <SectionLabel
           flush
-          label={`Suggested for ${weekdayLong(date)} ${DOT} ${cards.length} ${
-            cards.length === 1 ? 'place' : 'places'
-          }`}
+          label={
+            cards.length === 0
+              ? `Suggested for ${weekdayLong(date)}`
+              : `Suggested for ${weekdayLong(date)} ${DOT} ${cards.length} ${
+                  cards.length === 1 ? 'place' : 'places'
+                }`
+          }
         />
 
-        {note ? (
-          <Text style={[t('rowMeta'), styles.note]} numberOfLines={3}>
-            {note}
-          </Text>
+        {cards.length === 0 && busy ? (
+          <>
+            <View style={styles.thinking}>
+              <ThinkingLine label={phase} />
+            </View>
+            {/*
+              Two card shaped blocks under the line. A status line alone on a
+              black screen reads as something that has stopped, and this wait
+              is fifteen seconds long. Showing the shape of what is coming is
+              the difference between waiting and wondering.
+            */}
+            <Skeleton />
+            <Skeleton />
+          </>
         ) : null}
 
-        {cards.length === 0 && busy ? (
-          <Text style={[t('rowMeta'), styles.note]}>Looking for places...</Text>
+        {/*
+          The model's aside sits under the micro-label and above the deck, at
+          rowMeta weight and capped at two lines, so it can never come between
+          two cards or grow into a paragraph.
+        */}
+        {note ? (
+          <Text style={[t('rowMeta'), styles.note]} numberOfLines={2}>
+            {note}
+          </Text>
         ) : null}
 
         <Deck cards={cards} picked={picked} onToggle={onToggle} onOpen={onOpen} />
@@ -813,7 +854,86 @@ const Deck = memo(function Deck({
   );
 });
 
+/**
+ * What the planner is doing, in the order it really does it.
+ *
+ * The server searches, then checks opening hours, then writes. The client
+ * cannot observe which of those it is in, because nothing is streamed until
+ * the first verified card exists, so these advance on elapsed time instead.
+ *
+ * That is a description of the work rather than a measurement of it, and it is
+ * worth being clear about the difference. It is honest because the order is
+ * real and the whole sequence is always run; it would stop being honest the
+ * moment it claimed something had finished. None of these do: they name the
+ * stage the work is in, and the orb beside them is what says it is still
+ * going.
+ */
+const THINKING_PHASES = [
+  { after: 0, label: 'Reading your ask' },
+  { after: 2500, label: 'Looking for places' },
+  { after: 8000, label: 'Checking opening hours' },
+  { after: 14000, label: 'Writing it up' },
+] as const;
+
+function useThinkingPhase(busy: boolean): string {
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    if (!busy) {
+      setElapsed(0);
+      return;
+    }
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed(Date.now() - started), 500);
+    return () => clearInterval(timer);
+  }, [busy]);
+
+  let label: string = THINKING_PHASES[0].label;
+  for (const phase of THINKING_PHASES) {
+    if (elapsed >= phase.after) label = phase.label;
+  }
+  return label;
+}
+
 const CARD_HEIGHT = 260;
+
+/**
+ * A card that has not arrived yet.
+ *
+ * Breathes rather than sweeps: a travelling shimmer needs a gradient the width
+ * of the screen animated across it, and the effect at that cost is a stripe
+ * moving over a placeholder nobody is reading. Opacity says the same thing and
+ * runs on the native driver, which matters here because the JavaScript thread
+ * is parsing a stream while these are on screen.
+ */
+function Skeleton() {
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 800,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 0,
+          duration: 800,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] });
+
+  return <Animated.View style={[styles.skeleton, { opacity }]} />;
+}
 
 /**
  * One place, photo led.
@@ -840,6 +960,57 @@ function Card({
   const meta = [card.area, card.opensAt ? `Opens ${card.opensAt}` : null]
     .filter(Boolean)
     .join(` ${DOT} `);
+
+  /*
+    With no photograph, this is not a photo card.
+
+    Reserving the full photo height for a field of nothing gave each card a
+    260pt void with the writing pushed to the bottom of it, and three cards
+    filled a screen while saying less than three rows would. Until a provider
+    supplies photographs, a card is the writing, in a bordered block, at the
+    height its own content asks for. The moment photoRef is a string this
+    turns back into the photo led card it was designed as, with no other
+    change anywhere.
+  */
+  if (!card.photoRef) {
+    return (
+      <Pressable
+        onPress={onOpen}
+        accessibilityRole="button"
+        accessibilityLabel={card.name}
+        style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      >
+        <View style={styles.flatCard}>
+          <View style={styles.flatText}>
+            <Text style={t('cardTitle')} numberOfLines={1}>
+              {card.name}
+            </Text>
+            <Text style={[t('cardBody'), styles.cardLine]} numberOfLines={2}>
+              {card.description}
+            </Text>
+            {meta ? (
+              <Text style={[t('rowMeta'), styles.cardMeta]} numberOfLines={1}>
+                {meta}
+              </Text>
+            ) : null}
+          </View>
+
+          <Pressable
+            onPress={onToggle}
+            hitSlop={14}
+            accessibilityRole="button"
+            accessibilityLabel={checked ? `Remove ${card.name}` : `Add ${card.name}`}
+            accessibilityState={{ selected: checked }}
+            style={({ pressed }) => [styles.flatCheck, pressed && styles.pressed]}
+          >
+            <View style={[styles.check, checked && styles.checkOn]}>
+              {checked ? <Check size={13} strokeWidth={2.5} color={colors.bg} /> : null}
+            </View>
+          </Pressable>
+        </View>
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable
@@ -961,8 +1132,16 @@ function Detail({
     };
   }, [card.placeId, card.name]);
 
-  const tag = [place?.category, place?.area ?? card.area].filter(Boolean).join(` ${DOT} `);
-  const photoHeight = Math.round(height * 0.34);
+  // The provider's category arrives lowercase because it is a key. Here it is
+  // the first word the eye lands on under the name, so it is written.
+  const category = place?.category
+    ? place.category.charAt(0).toUpperCase() + place.category.slice(1)
+    : null;
+  const tag = [category, place?.area ?? card.area].filter(Boolean).join(` ${DOT} `);
+  // A third of the screen is right for a photograph and absurd for an empty
+  // field, so with nothing to show the sheet starts at the name instead.
+  const shownPhoto = place?.photoRef ?? card.photoRef;
+  const photoHeight = shownPhoto ? Math.round(height * 0.34) : 0;
 
   return (
     <View style={styles.fill}>
@@ -971,19 +1150,21 @@ function Detail({
         contentContainerStyle={{ paddingBottom: bottom + 16 + PILL_HEIGHT + 20 }}
         showsVerticalScrollIndicator={false}
       >
-        <PlacePhoto
-          photoRef={place?.photoRef ?? card.photoRef}
-          style={[styles.detailPhoto, { height: photoHeight }]}
-          radius={0}
-        >
-          <LinearGradient
-            colors={easedGradientColors}
-            locations={easedGradientLocations}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={styles.detailFade}
-          />
-        </PlacePhoto>
+        {shownPhoto ? (
+          <PlacePhoto
+            photoRef={shownPhoto}
+            style={[styles.detailPhoto, { height: photoHeight }]}
+            radius={0}
+          >
+            <LinearGradient
+              colors={easedGradientColors}
+              locations={easedGradientLocations}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={styles.detailFade}
+            />
+          </PlacePhoto>
+        ) : null}
 
         <View style={styles.detailBody}>
           <Text style={t('heroTitle')}>{card.name}</Text>
@@ -1007,7 +1188,7 @@ function Detail({
         <InfoRow
           label="Rating"
           value={place?.rating !== null && place?.rating !== undefined ? `${place.rating}` : null}
-          hint={place?.ratingCount ? `${place.ratingCount}` : undefined}
+          hint={place?.ratingCount ? `(${place.ratingCount.toLocaleString()})` : undefined}
           loading={loading}
         />
         <InfoRow
@@ -1123,7 +1304,7 @@ function PriceLevel({ level }: { level: number }) {
   return (
     <Text style={t('rowSubtitle')}>
       {[0, 1, 2, 3].map((i) => (
-        <Text key={i} style={i < level ? undefined : styles.unlit}>
+        <Text key={i} style={i < level ? styles.lit : styles.unlit}>
           $
         </Text>
       ))}
@@ -1336,9 +1517,15 @@ function ArrangeRow({
       // here rather than "fall back to an icon".
       {...(anchor
         ? { icon: iconForType(row.itemType) }
-        : { thumbnail: placePhotoSource(row.photoRef)?.uri ?? null })}
+        : {
+            thumbnail: placePhotoSource(row.photoRef)?.uri ?? null,
+            thumbnailIcon: iconForType(row.itemType),
+          })}
       title={row.name}
       subtitle={row.note ?? row.subtitle}
+      // The subtitle here is the model's practical line, and one line cuts
+      // most of them in half.
+      subtitleLines={2}
       meta={row.time}
       last={last}
       footer={
@@ -1431,14 +1618,30 @@ const styles = StyleSheet.create({
   planningAround: {
     marginBottom: 12,
   },
-  pinned: {
+  pinnedRow: {
     paddingHorizontal: SCREEN_PAD,
-    paddingBottom: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
+    paddingBottom: 16,
+  },
+  pinned: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    height: CHIP_HEIGHT + 6,
+    borderRadius: (CHIP_HEIGHT + 6) / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
   },
   pinnedText: {
+    flex: 1,
     color: colors.textSecondary,
+    marginRight: 10,
+  },
+  skeleton: {
+    marginHorizontal: SCREEN_PAD,
+    marginTop: 14,
+    height: 86,
+    borderRadius: 16,
+    backgroundColor: colors.iconCircle,
   },
   editBox: {
     paddingHorizontal: SCREEN_PAD,
@@ -1459,6 +1662,24 @@ const styles = StyleSheet.create({
   card: {
     paddingHorizontal: SCREEN_PAD,
     marginBottom: 14,
+  },
+  flatCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  flatText: {
+    flex: 1,
+  },
+  flatCheck: {
+    marginLeft: 14,
+  },
+  thinking: {
+    paddingHorizontal: SCREEN_PAD,
+    paddingTop: 18,
   },
   cardPhoto: {
     height: CARD_HEIGHT,
@@ -1540,6 +1761,9 @@ const styles = StyleSheet.create({
   },
   hint: {
     color: colors.textTertiary,
+  },
+  lit: {
+    color: colors.textPrimary,
   },
   unlit: {
     color: colors.textTertiary,
