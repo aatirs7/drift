@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { ChevronLeft, Search } from 'lucide-react-native';
+import { ChevronLeft, Mic, Search } from 'lucide-react-native';
 import { memo, useEffect, useRef, useState } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 import {
@@ -9,6 +9,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  type TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -43,14 +44,36 @@ type Props = {
     country: string;
     startDate: DateString;
     endDate: DateString;
+    taste?: string;
   }) => Promise<string>;
-  onCreated: (tripId: string) => void;
+  /**
+   * `planning` is true when they left through "Start planning" rather than
+   * "I'll plan later", so the caller knows whether to open the planner on
+   * arrival. The flow does not navigate: it only reports how it ended.
+   */
+  onCreated: (tripId: string, planning: boolean) => void;
 };
 
 const EMPTY_RANGE: CalendarRange = { start: null, end: null };
 
+type Stage = 'where' | 'when' | 'taste';
+
 /**
- * The backdrop for both stages.
+ * Three ways to start the sentence, for anyone who would rather not.
+ *
+ * Each writes a full phrase into the field rather than a tag, because what is
+ * stored is sent to the model as prose. They are starting points and stay
+ * editable: the whole value of this screen is that the words are the
+ * traveller's own.
+ */
+const TASTE_CHIPS = [
+  { label: 'Food first', text: 'Food first. Markets, small places, one proper dinner.' },
+  { label: 'Big sights', text: 'The big sights, and time to actually look at them.' },
+  { label: 'Slow and local', text: 'Slow and local. Neighbourhoods, coffee, no rushing.' },
+];
+
+/**
+ * The backdrop for every stage.
  *
  * Deliberately one fixed photo rather than the destination's own. A fetched
  * photo is not curated, and a busy one sitting behind the calendar makes the
@@ -61,11 +84,15 @@ const EMPTY_RANGE: CalendarRange = { start: null, end: null };
 const BACKDROP: ImageSourcePropType = ONBOARDING_HEROES.mountainDusk;
 
 /**
- * Full screen, one question per screen: where, then when.
+ * Full screen, one question per screen: where, then when, then what kind.
  *
  * This replaces the single sheet as the only way to create a trip. The
  * destination search and the calendar are the same pieces the sheet used, so
  * only the container and the pacing changed.
+ *
+ * Nothing is written until the third stage is left, by either of its buttons.
+ * The flow can be abandoned at any point before that and the database will
+ * never know it happened.
  *
  * The backdrop crossfades to the destination's own hero photo on select. That
  * photo has to be fetched through the API: UNSPLASH_ACCESS_KEY is server side
@@ -78,13 +105,18 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
-  const [stage, setStage] = useState<'where' | 'when'>('where');
+  const [stage, setStage] = useState<Stage>('where');
   const [query, setQuery] = useState('');
   const [destination, setDestination] = useState<Destination | null>(null);
   const [range, setRange] = useState<CalendarRange>(EMPTY_RANGE);
   const [results, setResults] = useState<Destination[]>([]);
+  const [taste, setTaste] = useState('');
   const [saving, setSaving] = useState(false);
   const search = useRef(0);
+  // The dictation glyph focuses the field rather than listening itself. The
+  // iOS keyboard already has a microphone, and a second speech stack would be
+  // a permission prompt and a dependency to say the same thing.
+  const tasteInput = useRef<TextInput | null>(null);
 
   // Reset on open, so the closing animation plays over what the user had.
   useEffect(() => {
@@ -94,6 +126,7 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
     setDestination(null);
     setRange(EMPTY_RANGE);
     setResults([]);
+    setTaste('');
     setSaving(false);
   }, [visible]);
 
@@ -142,7 +175,15 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
     setStage('when');
   }
 
-  async function create() {
+  /**
+   * Create the trip, and leave.
+   *
+   * This is the only place a trip row is created, which is why the When stage
+   * now advances instead of saving. Someone who opens the flow, picks Kyoto,
+   * picks dates and then changes their mind leaves nothing behind. Before
+   * this, they left a trip.
+   */
+  async function create(planning: boolean) {
     if (!destination || !range.start || !range.end || saving) return;
     setSaving(true);
     try {
@@ -151,18 +192,24 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
         country: destination.country,
         startDate: range.start,
         endDate: range.end,
+        taste: taste.trim(),
       });
-      onCreated(id);
+      onCreated(id, planning);
     } catch {
       // The store surfaces the error on the screen underneath. Stay open so
-      // the entered dates are not thrown away.
+      // everything entered is not thrown away.
       setSaving(false);
     }
   }
 
   function back() {
+    // Back is a correction, not a restart, so every stage keeps what the ones
+    // before it collected.
+    if (stage === 'taste') {
+      setStage('when');
+      return;
+    }
     if (stage === 'when') {
-      // Keep the destination. Back is a correction, not a restart.
       setStage('where');
       return;
     }
@@ -242,7 +289,7 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
                 </Pressable>
               ))}
             </View>
-          ) : (
+          ) : stage === 'when' ? (
             <View style={styles.body}>
               <Text style={[t('microLabel'), styles.label]} numberOfLines={1}>
                 {destination ? `${destination.city}, ${destination.country}` : 'New trip'}
@@ -256,10 +303,71 @@ export function NewTripFlow({ visible, onClose, onCreate, onCreated }: Props) {
               <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
                 <PillButton
                   label="Create trip"
-                  onPress={create}
+                  onPress={() => setStage('taste')}
                   disabled={!range.start || !range.end}
-                  busy={saving}
                 />
+              </View>
+            </View>
+          ) : (
+            /*
+              What kind of trip.
+
+              Left aligned, on the same type scale as Where to? and When?, so
+              the three questions read as one sequence rather than as two
+              screens and a form. The mockup centred this one; matching the two
+              stages it follows matters more than matching the render.
+            */
+            <View style={styles.body}>
+              <Text style={[t('microLabel'), styles.label]} numberOfLines={1}>
+                {destination ? `${destination.city}, ${destination.country}` : 'New trip'}
+              </Text>
+              <Text style={[t('onboardTitle'), styles.prompt]}>What kind of trip?</Text>
+
+              <View style={styles.tasteField}>
+                <FieldInput
+                  inputRef={tasteInput}
+                  value={taste}
+                  onChangeText={setTaste}
+                  placeholder="First time in Japan, food obsessed, one slow day"
+                  multiline
+                />
+                <Pressable
+                  onPress={() => tasteInput.current?.focus()}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dictate"
+                  style={({ pressed }) => [styles.mic, pressed && styles.pressed]}
+                >
+                  <Mic size={ICON_SIZE} strokeWidth={ICON_STROKE} color={colors.textTertiary} />
+                </Pressable>
+              </View>
+
+              {/* Somewhere to start for anyone who does not want to write. Each
+                  fills the field and stays editable, because the point is the
+                  traveller's own words and not the three we suggested. */}
+              <View style={styles.chips}>
+                {TASTE_CHIPS.map((chip) => (
+                  <View key={chip.label} style={styles.chip}>
+                    <PillButton
+                      label={chip.label}
+                      onPress={() => setTaste(chip.text)}
+                      variant="outline"
+                      compact
+                    />
+                  </View>
+                ))}
+              </View>
+
+              <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+                <PillButton label="Start planning" onPress={() => void create(true)} busy={saving} />
+                <Pressable
+                  onPress={() => void create(false)}
+                  disabled={saving}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.later, pressed && styles.pressed]}
+                >
+                  <Text style={t('rowMeta')}>I'll plan later</Text>
+                </Pressable>
               </View>
             </View>
           )}
@@ -282,7 +390,7 @@ const Backdrop = memo(function Backdrop({
   stage,
   height,
 }: {
-  stage: 'where' | 'when';
+  stage: Stage;
   height: number;
 }) {
   if (stage === 'when') {
@@ -419,6 +527,32 @@ const styles = StyleSheet.create({
   calendar: {
     flex: 1,
     minHeight: 260,
+  },
+  tasteField: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingHorizontal: SCREEN_PAD,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
+  mic: {
+    marginLeft: 12,
+    paddingTop: 2,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: SCREEN_PAD,
+    paddingTop: 16,
+  },
+  chip: {
+    marginRight: 8,
+    marginBottom: 8,
+  },
+  later: {
+    alignItems: 'center',
+    paddingTop: 16,
   },
   footer: {
     paddingHorizontal: SCREEN_PAD,

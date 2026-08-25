@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MapPin, Menu, Plus } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -41,7 +41,7 @@ import { t } from '@/theme/type';
 export default function TripDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, plan } = useLocalSearchParams<{ id: string; plan?: string }>();
   const {
     trips,
     items: allItems,
@@ -61,7 +61,17 @@ export default function TripDetail() {
   const [adding, setAdding] = useState(false);
   // Null when the planner is closed. The scope is what the sheet plans, so it
   // is also what says which entry point opened it.
+  // Creation stage three sends plan=1 when they left through "Start planning",
+  // so the planner opens on the first day the moment they arrive. Held in a
+  // ref rather than read every render, because consuming it once is the point:
+  // closing the planner must not reopen it.
   const [planning, setPlanning] = useState<PlanScope | null>(null);
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || plan !== '1' || !trip) return;
+    arrived.current = true;
+    setPlanning({ kind: 'day', date: trip.startDate });
+  }, [plan, trip]);
   const day = selected ?? (trip ? (status === 'current' ? today : trip.startDate) : today);
 
   // Hooks cannot sit below the missing trip return, so this runs with an empty

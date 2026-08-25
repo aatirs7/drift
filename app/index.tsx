@@ -85,9 +85,12 @@ export default function Home() {
         visible={adding}
         onClose={() => setAdding(false)}
         onCreate={addTrip}
-        onCreated={(tripId) => {
+        onCreated={(tripId, planning) => {
           setAdding(false);
-          router.push(`/trip/${tripId}`);
+          // Both buttons land on the new trip. `planning` says whether to open
+          // the planner once there, which the trip screen reads off the route
+          // rather than being told twice.
+          router.push(planning ? `/trip/${tripId}?plan=1` : `/trip/${tripId}`);
         }}
       />
       <ProfileSheet visible={profile} onClose={() => setProfile(false)} />
