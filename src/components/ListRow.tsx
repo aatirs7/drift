@@ -1,5 +1,7 @@
+import { Image } from 'expo-image';
 import type { LucideIcon } from 'lucide-react-native';
 import { Check, ChevronRight } from 'lucide-react-native';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/theme/colors';
@@ -15,6 +17,19 @@ import { t } from '@/theme/type';
 
 type Props = {
   icon?: LucideIcon;
+  /**
+   * A photo in the icon's slot, for a row that stands for a real place.
+   *
+   * Takes precedence over `icon` when both are given. Null is meaningful and
+   * is not the same as leaving this out: it means "this row is a place, and
+   * there is no photo for it", which draws the empty slot rather than falling
+   * back to an icon. That is the state the planner is in until a provider that
+   * supplies photos is wired.
+   *
+   * Square with a soft radius rather than the icon chip's circle, because a
+   * circle crops a photograph badly and a glyph is not a photograph.
+   */
+  thumbnail?: string | null;
   title: string;
   subtitle?: string;
   /** Right aligned time or date. */
@@ -54,6 +69,14 @@ type Props = {
    * Undefined means no circle at all, which is every row outside the planner.
    */
   checked?: boolean;
+  /**
+   * A line under the row, inside its divider and aligned with the title.
+   *
+   * The planner's travel connector ("12 min by walk") lives here. It belongs
+   * to the row above it rather than floating between two rows, because a gap
+   * between two dividers is a gap, not a relationship.
+   */
+  footer?: ReactNode;
   /** Suppress the divider on the final row of a section. */
   last?: boolean;
 };
@@ -64,6 +87,7 @@ type Props = {
  */
 export function ListRow({
   icon: Icon,
+  thumbnail,
   title,
   subtitle,
   meta,
@@ -74,11 +98,24 @@ export function ListRow({
   dim = false,
   proposed = false,
   checked,
+  footer,
   last = false,
 }: Props) {
-  const body = (
-    <View style={[styles.row, last && styles.rowLast, dim && styles.dim]}>
-      {Icon ? (
+  const row = (
+    <View style={styles.row}>
+      {thumbnail !== undefined ? (
+        <View style={[styles.thumb, proposed && styles.proposed]}>
+          {thumbnail ? (
+            <Image
+              source={{ uri: thumbnail }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              transition={160}
+              cachePolicy="memory-disk"
+            />
+          ) : null}
+        </View>
+      ) : Icon ? (
         <View style={[styles.chip, proposed && styles.proposed]}>
           <Icon size={ICON_SIZE} strokeWidth={ICON_STROKE} color={colors.textSecondary} />
         </View>
@@ -135,6 +172,13 @@ export function ListRow({
     </View>
   );
 
+  const body = (
+    <View style={[styles.block, last && styles.blockLast, dim && styles.dim]}>
+      {row}
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
+    </View>
+  );
+
   if (!onPress && !onLongPress) return body;
 
   return (
@@ -149,16 +193,26 @@ export function ListRow({
 }
 
 const styles = StyleSheet.create({
+  // The divider sits on the block rather than the row, so a footer falls
+  // inside it. A connector line below the divider would belong to neither row.
+  block: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
+  blockLast: {
+    borderBottomWidth: 0,
+  },
   row: {
     minHeight: ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: SCREEN_PAD,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
   },
-  rowLast: {
-    borderBottomWidth: 0,
+  // Indented to the title, past the icon or photo slot.
+  footer: {
+    paddingLeft: SCREEN_PAD + ICON_CHIP + 12,
+    paddingRight: SCREEN_PAD,
+    paddingBottom: 12,
   },
   dim: {
     opacity: 0.6,
@@ -187,6 +241,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.iconCircle,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 12,
+  },
+  thumb: {
+    width: ICON_CHIP,
+    height: ICON_CHIP,
+    borderRadius: 8,
+    backgroundColor: colors.iconCircle,
+    overflow: 'hidden',
     marginRight: 12,
   },
   text: {

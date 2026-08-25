@@ -37,6 +37,13 @@ export const type = {
   chipLabel: { size: 13, weight: '500', color: 'bg' },
   emptyTitle: { size: 17, weight: '600', color: 'textPrimary' },
   emptyBody: { size: 14, weight: '400', color: 'textSecondary', lineHeight: 20 },
+  // A suggestion card carries a place's name over its own photo, so it sits
+  // between a row title and a hero title: bigger than a list, smaller than a
+  // screen. Nothing in the scale filled that gap before the planner's feed.
+  cardTitle: { size: 20, weight: '600', color: 'textPrimary', lineHeight: 24 },
+  // The one written line under a card title, and the description lines on a
+  // place detail sheet. Longer than a subtitle, so it needs the line height.
+  cardBody: { size: 14, weight: '400', color: 'textSecondary', lineHeight: 19 },
 } satisfies Record<string, Spec>;
 
 export type TypeName = keyof typeof type;

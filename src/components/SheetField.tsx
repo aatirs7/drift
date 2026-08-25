@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors } from '@/theme/colors';
@@ -73,6 +73,16 @@ type InputProps = {
   onSubmitEditing?: () => void;
   /** Cities and places are proper nouns, so they read better capitalised. */
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  /**
+   * Grows with the text instead of scrolling one fixed line.
+   *
+   * For the planner's intent input, which asks for a sentence rather than a
+   * value. The single line height below is a deliberate anti-jump measure for
+   * form rows and is exactly wrong here, so multiline swaps it for a floor.
+   */
+  multiline?: boolean;
+  /** Lets a sibling control, like the dictation glyph, focus the field. */
+  inputRef?: RefObject<TextInput | null>;
 };
 
 /** The value line of a field that takes typing. */
@@ -84,9 +94,12 @@ export function FieldInput({
   keyboardType = 'default',
   onSubmitEditing,
   autoCapitalize = 'sentences',
+  multiline = false,
+  inputRef,
 }: InputProps) {
   return (
     <TextInput
+      ref={inputRef}
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
@@ -94,7 +107,10 @@ export function FieldInput({
       autoFocus={autoFocus}
       keyboardType={keyboardType}
       keyboardAppearance="dark"
-      returnKeyType="done"
+      multiline={multiline}
+      // A multiline field keeps the return key as a newline, so submitting is
+      // the pill's job there rather than the keyboard's.
+      returnKeyType={multiline ? undefined : 'done'}
       // Every field in these sheets is a proper noun, an address or a code:
       // a destination, a hotel name, a station, a flight number like SK682.
       // Autocorrect fights all of them, and it fought the destination search
@@ -105,7 +121,7 @@ export function FieldInput({
       textContentType="none"
       autoCapitalize={autoCapitalize}
       onSubmitEditing={onSubmitEditing}
-      style={[t('sheetValue'), styles.input]}
+      style={[t('sheetValue'), multiline ? styles.inputMultiline : styles.input]}
     />
   );
 }
@@ -142,6 +158,13 @@ const styles = StyleSheet.create({
     // padding is zeroed because Android inputs carry their own.
     height: 22,
     padding: 0,
+  },
+  inputMultiline: {
+    // A floor rather than a fixed height: this one is meant to grow, and it
+    // starts tall enough to read as somewhere to write a sentence.
+    minHeight: 72,
+    padding: 0,
+    textAlignVertical: 'top',
   },
   pressed: {
     opacity: 0.55,
